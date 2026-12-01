@@ -52,6 +52,18 @@ module ModInputs
 
   ! Set to zero because planets other than earth exist.
   character(len=iCharLen_) :: cAuroralModel = "zero"
+
+  ! Weimer26 (Weimer05 extension to more extreme IMF/SW) settings
+  ! The inputs are means over the window
+  ! (t + TimeDelayHighLat - Delay - AvgWindow, t + TimeDelayHighLat - Delay]:
+  real :: Weimer26AvgWindow = 1200.0 !  length of the window (s)
+  real :: Weimer26DelayPeriod = 600.0 !  shifts the window this much earlier (s)
+  ! Largest B_t (nT) and V_sw (km/s) in the data Weimer05 was fit to:
+  real :: Weimer26EdgeB = 34.0
+  real :: Weimer26EdgeV = 750.0
+  ! How the potential grows past that edge (hillsiscoe, ridley or none):
+  character(len=iCharLen_) :: cWeimer26AmpLaw = "hillsiscoe"
+
   character(len=iCharLen_) :: cPotentialModel = "zero"
 
   logical :: UseCCMCFileName = .false.

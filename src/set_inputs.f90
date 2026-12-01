@@ -710,7 +710,7 @@ subroutine set_inputs
           write(*, *) '#ELECTRODYNAMICS'
           write(*, *) 'AuroralModel     [fta], fre, pem, ovation, hpi/ihp, amie, zero, etc.'
           write(*, *) 'DtAurora         (real, seconds [60.0])'
-          write(*, *) 'PotentialModel   [weimer05], hepmay, amie, zero, etc.'
+          write(*, *) 'PotentialModel   [weimer05], weimer26, hepmay, amie, zero, etc.'
           write(*, *) 'DtPotential      (real, seconds [60.0])'
           IsDone = .true.
         endif
@@ -724,6 +724,36 @@ subroutine set_inputs
         ! This is saying if potential model is NOT zero, then stop if there is no potential
         if (index(cPotentialModel, 'zero') == 0) &
           doStopIfNoPotential = .true.
+
+      case ("#WEIMER26")
+        call read_in_real(Weimer26AvgWindow, iError)
+        call read_in_real(Weimer26DelayPeriod, iError)
+        call read_in_real(Weimer26EdgeB, iError)
+        call read_in_real(Weimer26EdgeV, iError)
+        call read_in_string(cWeimer26AmpLaw, iError)
+        call lower_case(cWeimer26AmpLaw)
+
+        if (iError == 0) then
+          if (Weimer26AvgWindow <= 0.0 .or. Weimer26DelayPeriod < 0.0 .or. &
+              Weimer26EdgeB <= 0.0 .or. Weimer26EdgeV <= 0.0) iError = 1
+          if (trim(cWeimer26AmpLaw) /= "hillsiscoe" .and. &
+              trim(cWeimer26AmpLaw) /= "ridley" .and. &
+              trim(cWeimer26AmpLaw) /= "none") iError = 1
+        endif
+
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #WEIMER26'
+          write(*, *) 'Settings for the weimer26 potential model (Weimer05 extended'
+          write(*, *) 'past the edge of its data for extreme driving). Only used'
+          write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer26.'
+          write(*, *) '#WEIMER26'
+          write(*, *) 'AvgWindow   (real, seconds, > 0 [1200.0], trailing mean of the inputs)'
+          write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
+          write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
+          write(*, *) 'EdgeV       (real, km/s, > 0 [750.0], cap on |V|)'
+          write(*, *) 'AmpLaw      [hillsiscoe], ridley, or none (potential growth past the edge)'
+          IsDone = .true.
+        endif
 
       case ("#AMIEFILES")
         call read_in_string(cAMIEFileNorth, iError)
