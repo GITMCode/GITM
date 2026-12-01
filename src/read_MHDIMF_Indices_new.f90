@@ -118,22 +118,17 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
             endif
           endif
 
+          ! Apply the file's #DELAY once, to the Bx time; every other
+          ! column copies that (already delayed) time:
           IndexTimes_TV(iIMF, imf_bx_) = IndexTimes_TV(iIMF, imf_bx_) &
                                          + TimeDelay
-          IndexTimes_TV(iIMF, imf_by_) = IndexTimes_TV(iIMF, imf_bx_) &
-                                         + TimeDelay
-          IndexTimes_TV(iIMF, imf_bz_) = IndexTimes_TV(iIMF, imf_bx_) &
-                                         + TimeDelay
-          IndexTimes_TV(iSW, sw_vx_) = IndexTimes_TV(iSW, imf_bx_) &
-                                       + TimeDelay
-          IndexTimes_TV(iSW, sw_vy_) = IndexTimes_TV(iSW, imf_bx_) &
-                                       + TimeDelay
-          IndexTimes_TV(iSW, sw_vz_) = IndexTimes_TV(iSW, imf_bx_) &
-                                       + TimeDelay
-          IndexTimes_TV(iSW, sw_n_) = IndexTimes_TV(iSW, imf_bx_) &
-                                      + TimeDelay
-          IndexTimes_TV(iSW, sw_t_) = IndexTimes_TV(iSW, imf_bx_) &
-                                      + TimeDelay
+          IndexTimes_TV(iIMF, imf_by_) = IndexTimes_TV(iIMF, imf_bx_)
+          IndexTimes_TV(iIMF, imf_bz_) = IndexTimes_TV(iIMF, imf_bx_)
+          IndexTimes_TV(iSW, sw_vx_) = IndexTimes_TV(iSW, imf_bx_)
+          IndexTimes_TV(iSW, sw_vy_) = IndexTimes_TV(iSW, imf_bx_)
+          IndexTimes_TV(iSW, sw_vz_) = IndexTimes_TV(iSW, imf_bx_)
+          IndexTimes_TV(iSW, sw_n_) = IndexTimes_TV(iSW, imf_bx_)
+          IndexTimes_TV(iSW, sw_t_) = IndexTimes_TV(iSW, imf_bx_)
 
           Indices_TV(iSW, sw_v_) = sqrt( &
                                    Indices_TV(iSW, sw_vx_)**2 + &
