@@ -28,8 +28,6 @@ module ModSolarWindMean
   ! spacing for sparse files.
   real(Real8_), public :: IMFBufferTime = 7200.0
 
-  logical :: IsWarnedShortWindow = .false.
-
 contains
 
   !-------------------------------------------------------------------------
@@ -95,14 +93,6 @@ contains
     v = real(m1(3) + w*(m2(3) - m1(3)))
     n = real(m1(4) + w*(m2(4) - m1(4)))
     b2 = real(m1(5) + w*(m2(5) - m1(5)))
-
-    ! The window reaches back past the first row in memory:
-    if (TimeIn - Window < IndexTimes_TV(1, imf_bx_) .and. &
-        .not. IsWarnedShortWindow) then
-      IsWarnedShortWindow = .true.
-      if (iDebugLevel >= 0) write(*, *) "=> Weimer26: the IMF file starts less than Delay + AvgWindow ", &
-        "before the run; the first means use the rows that exist."
-    endif
 
   contains
 
