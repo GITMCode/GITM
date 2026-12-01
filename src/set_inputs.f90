@@ -747,7 +747,7 @@ subroutine set_inputs
           write(*, *) 'past the edge of its data for extreme driving). Only used'
           write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer26.'
           write(*, *) '#WEIMER26'
-          write(*, *) 'AvgWindow   (real, seconds, > 0 [1200.0], trailing mean of the inputs)'
+          write(*, *) 'AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)'
           write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
           write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
           write(*, *) 'EdgeV       (real, km/s, > 0 [750.0], cap on |V|)'
