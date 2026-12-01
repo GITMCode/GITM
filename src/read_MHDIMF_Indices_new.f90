@@ -7,6 +7,7 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
 
   use ModKind
   use ModIndices
+  use ModSolarWindMean, only: IMFBufferTime
   implicit none
 
   integer, intent(out)     :: iOutputError
@@ -18,7 +19,7 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
   ! One line of input
   character(len=iCharLenIndices_) :: line
 
-  real(Real8_) :: TimeDelay, BufferTime = 1800.0, FirstTime, DeltaT = -1.0e32
+  real(Real8_) :: TimeDelay, FirstTime, DeltaT = -1.0e32
 
   integer, dimension(7) :: itime
   !------------------------------------------------------------------------
@@ -49,7 +50,7 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
   if (ReReadIMFFile) then
     ! If we still have a lot of data in memory, then don't bother
     ! reading more.
-    if (StartTime + BufferTime < IndexTimes_TV(nIndices_V(imf_bx_), imf_by_)) return
+    if (StartTime + IMFBufferTime < IndexTimes_TV(nIndices_V(imf_bx_), imf_by_)) return
   endif
 
   ! Assume that we can read the entire file
@@ -114,7 +115,7 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
           else
             if (DeltaT == -1.0e32) then
               DeltaT = IndexTimes_TV(iIMF, imf_bx_) - FirstTime
-              if (DeltaT > BufferTime) BufferTime = 10.0*DeltaT
+              if (DeltaT > IMFBufferTime) IMFBufferTime = 10.0*DeltaT
             endif
           endif
 
@@ -138,8 +139,8 @@ subroutine read_MHDIMF_Indices_new(iOutputError, StartTime, EndTime)
 
           ! This makes sure that we only store the values that we
           ! are really interested in
-          if (IndexTimes_TV(iIMF, imf_bx_) >= StartTime - BufferTime .and. &
-              IndexTimes_TV(iIMF, imf_bx_) <= EndTime + BufferTime .and. &
+          if (IndexTimes_TV(iIMF, imf_bx_) >= StartTime - IMFBufferTime .and. &
+              IndexTimes_TV(iIMF, imf_bx_) <= EndTime + IMFBufferTime .and. &
               iIMF < MaxIndicesEntries) then
             if ((abs(Indices_TV(iIMF, imf_bx_)) < 900.0) .and. &
                 (abs(Indices_TV(iIMF, imf_by_)) < 900.0) .and. &

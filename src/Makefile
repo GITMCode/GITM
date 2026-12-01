@@ -46,6 +46,7 @@ MODULES = \
 	ModHmeModel.o\
 	ModCO2Fomichev.o\
 	ModB107.o\
+	ModSolarWindMean.o\
 	ModGITMVersion.o
 
 
