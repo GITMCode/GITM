@@ -1620,6 +1620,9 @@ subroutine set_inputs
         if (nOutputTypes > nMaxOutputTypes) then
           write(*, *) "Sorry, nOutputTypes is Limited to ", nMaxOutputTypes
           iError = 1
+        else if (nOutputTypes .eq. 0) then
+          if (iProc .eq. iDebugProc) &
+            call raise_warning("No outputs requested (nOutputTypes=0 in #SAVEPLOTS)")
         else
           do iOutputTypes = 1, nOutputTypes
             call read_in_string(OutputType(iOutputTypes), iError)
