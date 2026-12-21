@@ -31,6 +31,7 @@ module ModOutputProducers
 
   use ModOutputContainer
   use ModUserGITM, only: nUserOutputs
+  use ModSources, only: nReactions
 
   implicit none
 
@@ -49,6 +50,38 @@ module ModOutputProducers
   integer, parameter :: nContainers = size(cContainerTypes)
 
   logical :: containers_initialized = .false.
+
+  ! Chemical-heating reactions, in ChemicalHeatingSpecies order: the variable
+  ! names and long names that 3DCHM and 1DCHM both write.
+  character(len=20), parameter :: &
+    chem_names(nReactions) = [ &
+    'N2+ + e             ', 'O2+ + e             ', 'N2+ + O             ', &
+    'NO+ + e             ', 'N+ + O2             ', 'NO + N              ', &
+    'O+ + O2             ', 'N + O2              ', 'O2+ + N             ', &
+    'O2+ + NO            ', 'O2+ + N2            ', 'N2+ + O2            ', &
+    'N+ + O              ', 'O+ + N2             ', 'O(1D) + N2          ', &
+    'O(1D) + O2          ', 'O(1D) + O           ', 'O(1D) + e           ', &
+    'N(2D) + O2          ', 'O+(2D) + e          ', 'N(2D) + O           ', &
+    'N(2D) + e           ', 'O+(2D) + N2         ', 'O+(2P) + e          ', &
+    'O+(2P) + O          ', 'O+(2P) + N2         ']
+  ! Parallels chem_names index-for-index.
+  character(len=40), parameter :: &
+    chem_longnames(nReactions) = &
+    [character(len=40) :: &
+     'N2+ + e recombination heating rate', 'O2+ + e recombination heating rate', &
+     'N2+ + O reaction heating rate', 'NO+ + e recombination heating rate', &
+     'N+ + O2 reaction heating rate', 'NO + N reaction heating rate', &
+     'O+ + O2 reaction heating rate', 'N + O2 reaction heating rate', &
+     'O2+ + N reaction heating rate', 'O2+ + NO reaction heating rate', &
+     'O2+ + N2 reaction heating rate', 'N2+ + O2 reaction heating rate', &
+     'N+ + O reaction heating rate', 'O+ + N2 reaction heating rate', &
+     'O(1D) + N2 quench heating rate', 'O(1D) + O2 quench heating rate', &
+     'O(1D) + O quench heating rate', 'O(1D) + e quench heating rate', &
+     'N(2D) + O2 reaction heating rate', 'O+(2D) + e recombination heating rate', &
+     'N(2D) + O quench heating rate', 'N(2D) + e quench heating rate', &
+     'O+(2D) + N2 reaction heating rate', 'O+(2P) + e recombination heating rate', &
+     'O+(2P) + O reaction heating rate', 'O+(2P) + N2 reaction heating rate']
+  private :: nReactions, chem_names, chem_longnames
 
   ! Probe location for the 1D/0D point-output fills. Set by the
   ! output driver (output_common) before dispatch; read by the probe fills.
@@ -1025,34 +1058,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
     integer :: i
-    character(len=20), parameter :: &
-      chem_names(nReactions) = [ &
-      'N2+ + e             ', 'O2+ + e             ', 'N2+ + O             ', &
-      'NO+ + e             ', 'N+ + O2             ', 'NO + N              ', &
-      'O+ + O2             ', 'N + O2              ', 'O2+ + N             ', &
-      'O2+ + NO            ', 'O2+ + N2            ', 'N2+ + O2            ', &
-      'N+ + O              ', 'O+ + N2             ', 'O(1D) + N2          ', &
-      'O(1D) + O2          ', 'O(1D) + O           ', 'O(1D) + e           ', &
-      'N(2D) + O2          ', 'O+(2D) + e          ', 'N(2D) + O           ', &
-      'N(2D) + e           ', 'O+(2D) + N2         ', 'O+(2P) + e          ', &
-      'O+(2P) + O          ', 'O+(2P) + N2         ']
-    ! Parallels chem_names index-for-index.
-    character(len=40), parameter :: &
-      chem_longnames(nReactions) = &
-      [character(len=40) :: &
-       'N2+ + e recombination heating rate', 'O2+ + e recombination heating rate', &
-       'N2+ + O reaction heating rate', 'NO+ + e recombination heating rate', &
-       'N+ + O2 reaction heating rate', 'NO + N reaction heating rate', &
-       'O+ + O2 reaction heating rate', 'N + O2 reaction heating rate', &
-       'O2+ + N reaction heating rate', 'O2+ + NO reaction heating rate', &
-       'O2+ + N2 reaction heating rate', 'N2+ + O2 reaction heating rate', &
-       'N+ + O reaction heating rate', 'O+ + N2 reaction heating rate', &
-       'O(1D) + N2 quench heating rate', 'O(1D) + O2 quench heating rate', &
-       'O(1D) + O quench heating rate', 'O(1D) + e quench heating rate', &
-       'N(2D) + O2 reaction heating rate', 'O+(2D) + e recombination heating rate', &
-       'N(2D) + O quench heating rate', 'N(2D) + e quench heating rate', &
-       'O+(2D) + N2 reaction heating rate', 'O+(2P) + e recombination heating rate', &
-       'O+(2P) + O reaction heating rate', 'O+(2P) + N2 reaction heating rate']
 
     c%cType = '3DCHM'
     c%gridKind = GRID_GEO_3D
@@ -2084,6 +2089,7 @@ contains
   subroutine define_schema_1dchm(c)
     use ModGITM, only: nAlts
     type(OutputContainer), intent(inout) :: c
+    integer :: i
 
     c%cType = '1DCHM'
     c%gridKind = GRID_MAG_2D
@@ -2093,32 +2099,10 @@ contains
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     ! Same ChemicalHeatingSpecies/Element_Charge/Dt heating rates that 3DCHM
     ! writes; they sum to the 'Chemical Heating' total below. See fill_1dchm.
-    call c%define_var('N2+ + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O2+ + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N2+ + O', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('NO+ + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N+ + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('NO + N', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+ + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O2+ + N', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O2+ + NO', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O2+ + N2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N2+ + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N+ + O', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+ + N2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O(1D) + N2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O(1D) + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O(1D) + O', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O(1D) + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N(2D) + O2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+(2D) + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N(2D) + O', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('N(2D) + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+(2D) + N2', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+(2P) + e', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+(2P) + O', units='eV/m3/s', shape3=[nAlts, 1, 1])
-    call c%define_var('O+(2P) + N2', units='eV/m3/s', shape3=[nAlts, 1, 1])
+    do i = 1, nReactions
+      call c%define_var(trim(chem_names(i)), units='eV/m3/s', shape3=[nAlts, 1, 1], &
+                        longName=trim(chem_longnames(i)))
+    enddo
     call c%define_var('Chemical Heating', units='eV/m3/s', shape3=[nAlts, 1, 1])
   end subroutine define_schema_1dchm
 
