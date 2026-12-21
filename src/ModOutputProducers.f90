@@ -1498,7 +1498,7 @@ contains
     do iSpecies = 1, nSpecies
       call c%put_field('Vn (up,'//trim(cSpecies(iSpecies))//')', &
                        VerticalVelocity(1:nLons, 1:nLats, 1:nAlts, iSpecies, iBlock), &
-                       units='m/s', longName='Vertical wind for '//trim(cSpecies(iSpecies)))
+                       units='m/s', longName='Vertical neutral wind for '//trim(cSpecies(iSpecies)))
       call c%put_field('IonDrag_up_'//trim(cSpecies(iSpecies)), &
                        VerticalIonDrag(:, :, :, iSpecies), &
                        units='m/s2', longName='Ion drag upward for '//trim(cSpecies(iSpecies)))
@@ -1688,7 +1688,8 @@ contains
         slice2d = NDensityS(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('['//trim(cSpecies(i))//']', tmp_data, units='/m3')
+      call c%put_field('['//trim(cSpecies(i))//']', tmp_data, units='/m3', &
+                       longName='Number density of '//trim(cSpecies(i)))
     enddo
 
     do iAlt = 1, nAlts
@@ -1713,7 +1714,8 @@ contains
         slice2d = VerticalVelocity(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('Vn (up,'//trim(cSpecies(i))//')', tmp_data, units='m/s')
+      call c%put_field('Vn (up,'//trim(cSpecies(i))//')', tmp_data, units='m/s', &
+                       longName='Vertical neutral wind for '//trim(cSpecies(i)))
     enddo
 
     do i = 1, nIons
@@ -1721,7 +1723,8 @@ contains
         slice2d = IDensityS(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('['//trim(cIons(i))//']', tmp_data, units='/m3')
+      call c%put_field('['//trim(cIons(i))//']', tmp_data, units='/m3', &
+                       longName='Number density of '//trim(cIons(i)))
     enddo
 
     do iAlt = 1, nAlts
@@ -1787,7 +1790,8 @@ contains
     do i = 1, nSpeciesTotal
       Tmp3d = NDensityS(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, i, iBlock)
       call c%put_field('['//trim(cSpecies(i))//']', &
-                       [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], units='/m3')
+                       [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], units='/m3', &
+                       longName='Number density of '//trim(cSpecies(i)))
     enddo
 
     Tmp3d = Temperature(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, iBlock)* &
@@ -1804,12 +1808,14 @@ contains
     do i = 1, nSpecies
       Tmp3d = VerticalVelocity(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, i, iBlock)
       call c%put_field('Vn (up,'//trim(cSpecies(i))//')', &
-                       [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], units='m/s')
+                       [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], units='m/s', &
+                       longName='Vertical neutral wind for '//trim(cSpecies(i)))
     enddo
 
     do i = 1, nIons
       Tmp3d = IDensityS(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, i, iBlock)
-      call c%put_field('['//trim(cIons(i))//']', [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], units='/m3')
+      call c%put_field('['//trim(cIons(i))//']', [inter3d(Tmp3d, iiLon, iiLat, iiAlt, rLon, rLat, rAlt)], &
+                       units='/m3', longName='Number density of '//trim(cIons(i)))
     enddo
 
     Tmp3d = eTemperature(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, iBlock)
@@ -1910,7 +1916,8 @@ contains
     call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     do i = 1, nEmissions
-      call c%define_var('Emission '//trim(cEmissions(i)), units='', shape3=[nAlts, 1, 1])
+      call c%define_var('Emission '//trim(cEmissions(i)), units='', shape3=[nAlts, 1, 1], &
+                        longName='Emission at '//trim(cEmissions(i)))
     enddo
   end subroutine define_schema_1demi
 
@@ -2228,7 +2235,8 @@ contains
         slice2d = NDensityS(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('['//trim(cSpecies(i))//']', tmp_data, units='/m3')
+      call c%put_field('['//trim(cSpecies(i))//']', tmp_data, units='/m3', &
+                       longName='Number density of '//trim(cSpecies(i)))
     enddo
 
     do iAlt = 1, nAlts
@@ -2253,7 +2261,8 @@ contains
         slice2d = VerticalVelocity(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('Vn (up,'//trim(cSpecies(i))//')', tmp_data, units='m/s')
+      call c%put_field('Vn (up,'//trim(cSpecies(i))//')', tmp_data, units='m/s', &
+                       longName='Vertical neutral wind for '//trim(cSpecies(i)))
     enddo
 
     do i = 1, nIons
@@ -2261,7 +2270,8 @@ contains
         slice2d = IDensityS(0:nLons + 1, 0:nLats + 1, iAlt, i, iBlock)
         tmp_data(iAlt) = inter2d(slice2d, iiLon, iiLat, rLon, rLat)
       enddo
-      call c%put_field('['//trim(cIons(i))//']', tmp_data, units='/m3')
+      call c%put_field('['//trim(cIons(i))//']', tmp_data, units='/m3', &
+                       longName='Number density of '//trim(cIons(i)))
     enddo
 
     do iAlt = 1, nAlts
