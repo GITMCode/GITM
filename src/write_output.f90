@@ -90,7 +90,8 @@ subroutine write_output(doForce)
 
   do i = 1, nOutputTypes
     if (tSimulation /= tLastOutputWrite(i) .and. &
-        (floor((tSimulation - dt)/DtPlot(i)) /= floor((tsimulation)/DtPlot(i)) &
+        (floor((tSimulation - dt + TimeTolerance)/DtPlot(i)) /= &
+         floor((tSimulation + TimeTolerance)/DtPlot(i)) &
          .or. (tSimulation == 0.0) &
          .or. doWriteFile)) then
 
@@ -113,13 +114,14 @@ subroutine write_output(doForce)
 
   call move_satellites
 
-  if (floor((tSimulation - dt)/DtRestart) /= &
-      floor((tsimulation)/DtRestart)) then
+  if (floor((tSimulation - dt + TimeTolerance)/DtRestart) /= &
+      floor((tSimulation + TimeTolerance)/DtRestart)) then
     call write_restart(restartOutDir)
   endif
 
   if (tSimulation /= tLastLogWrite .and. &
-      floor((tSimulation - dt)/DtLogfile) /= floor((tsimulation)/DtLogfile)) then
+      floor((tSimulation - dt + TimeTolerance)/DtLogfile) /= &
+      floor((tSimulation + TimeTolerance)/DtLogfile)) then
     call logfile(logDir)
     tLastLogWrite = tSimulation
   endif
