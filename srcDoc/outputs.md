@@ -33,8 +33,9 @@ Most of GITM's outputs are in MKS units. A file is created in the output directo
     | `legacy`, `mpiio` (`.bin`) | **radians** |
     | `netcdf` | **degrees** (`degrees_east` / `degrees_north`) |
 
-    The variable tables below, and `output_schema.csv`, show the netcdf units
-    for `Longitude`/`Latitude`.
+    The same holds for `GeoLon`/`GeoLat` in 2DMEL. The variable tables below,
+    and `output_schema.csv`, give the `.bin` units (`rad`); netcdf files carry
+    their own `units` attributes, which say degrees.
     Only the magnetic coordinates `mlon`/`mlat` are in degrees on every backend.
     When reading a `.bin` file, convert with `numpy.degrees` yourself.
 
@@ -48,7 +49,8 @@ The `run_information.txt` file has every setting used by GITM during a run.
 Its format is similar to `UAM.in`, and every variable is written in the same order in which it is parsed by [`set_inputs.f90`](set_inputs.md).
 
 The `output_schema.csv` file lists every output type and its variables, with units and a description, in the order they appear in the files.
-`legacy` and `mpiio` files carry only the variable names, so this is where to look up their units.
+It describes the files as GITM writes them: `legacy` and `mpiio` files carry only the variable names, so this is where to look up their units.
+netcdf files differ in two ways: their variable names are sanitized (`[O(3P)]` becomes `O3P`; each variable keeps the name used here in its `gitm_name` attribute), and geographic longitude and latitude are in degrees.
 
 ## More information/FAQ
 
@@ -149,8 +151,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
 | [O(3P)] | /m3 | Number density of O(3P) |
@@ -195,8 +197,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | N2+ + e | eV/m3/s | N2+ + e recombination heating rate |
 | O2+ + e | eV/m3/s | O2+ + e recombination heating rate |
@@ -230,8 +232,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Emission 2470A |  | Emission at 2470A |
 | Emission 7320A |  | Emission at 7320A |
@@ -245,8 +247,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
 | [O(3P)] | /m3 | Number density of O(3P) |
@@ -305,8 +307,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | [O(4S)+] | /m3 | Number density of O(4S)+ |
 | [He+] | /m3 | Number density of He+ |
@@ -347,8 +349,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
 | [O(3P)] | /m3 | Number density of O(3P) |
@@ -372,8 +374,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Magnetic Latitude | deg | Magnetic latitude |
 | Magnetic Longitude | deg | Magnetic longitude |
@@ -386,8 +388,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
 | Vn (east) | m/s | Eastward neutral wind |
@@ -408,28 +410,28 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
-| Vn (up,O(3P)) | m/s | Vertical wind for O(3P) |
+| Vn (up,O(3P)) | m/s | Vertical neutral wind for O(3P) |
 | IonDrag_up_O(3P) | m/s2 | Ion drag upward for O(3P) |
 | Horiz_Adv_Vn (up,O(3P)) | m/s2 | Horiz advection upward for O(3P) |
-| Vn (up,O2) | m/s | Vertical wind for O2 |
+| Vn (up,O2) | m/s | Vertical neutral wind for O2 |
 | IonDrag_up_O2 | m/s2 | Ion drag upward for O2 |
 | Horiz_Adv_Vn (up,O2) | m/s2 | Horiz advection upward for O2 |
-| Vn (up,N2) | m/s | Vertical wind for N2 |
+| Vn (up,N2) | m/s | Vertical neutral wind for N2 |
 | IonDrag_up_N2 | m/s2 | Ion drag upward for N2 |
 | Horiz_Adv_Vn (up,N2) | m/s2 | Horiz advection upward for N2 |
-| Vn (up,N(4S)) | m/s | Vertical wind for N(4S) |
+| Vn (up,N(4S)) | m/s | Vertical neutral wind for N(4S) |
 | IonDrag_up_N(4S) | m/s2 | Ion drag upward for N(4S) |
 | Horiz_Adv_Vn (up,N(4S)) | m/s2 | Horiz advection upward for N(4S) |
-| Vn (up,NO) | m/s | Vertical wind for NO |
+| Vn (up,NO) | m/s | Vertical neutral wind for NO |
 | IonDrag_up_NO | m/s2 | Ion drag upward for NO |
 | Horiz_Adv_Vn (up,NO) | m/s2 | Horiz advection upward for NO |
-| Vn (up,He) | m/s | Vertical wind for He |
+| Vn (up,He) | m/s | Vertical neutral wind for He |
 | IonDrag_up_He | m/s2 | Ion drag upward for He |
 | Horiz_Adv_Vn (up,He) | m/s2 | Horiz advection upward for He |
-| Vn (up,CO2) | m/s | Vertical wind for CO2 |
+| Vn (up,CO2) | m/s | Vertical neutral wind for CO2 |
 | IonDrag_up_CO2 | m/s2 | Ion drag upward for CO2 |
 | Horiz_Adv_Vn (up,CO2) | m/s2 | Horiz advection upward for CO2 |
 | Coriolis_up | m/s2 | Coriolis upward accel |
@@ -440,8 +442,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
 | [O(3P)] | /m3 | Number density of O(3P) |
@@ -471,8 +473,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | EUV Heating Rate | K/s | EUV heating rate |
 | Conduction | K/s | Thermal conduction heating rate |
@@ -496,8 +498,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Joule Heating | K/s | Joule Heating |
 | JPara | A/m2 | JPara |
@@ -506,8 +508,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | LT | hr | Local Time |
 | SZA | rad | Solar zenith angle |
@@ -526,8 +528,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Potential | V | Electric potential |
 | PedCond | S | Height-integrated Pedersen conductance |
@@ -550,8 +552,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | LT | hr | Local Time |
 | TEC | TECU | Total electron content |
@@ -564,8 +566,8 @@ hand.
 | mlat | degrees | Magnetic latitude |
 | Altitude | m | IE reference altitude (constant over the magnetic grid) |
 | MLT | hr | Magnetic local time |
-| GeoLat | degrees_north | Geographic latitude |
-| GeoLon | degrees_east | Geographic longitude |
+| GeoLat | rad (degrees in netcdf) | Geographic latitude |
+| GeoLon | rad (degrees in netcdf) | Geographic longitude |
 | PedCond | S | Height-integrated Pedersen conductance |
 | HalCond | S | Height-integrated Hall conductance |
 | DivJuAlt | A/m2 | Height-integrated divergence of horizontal current |
@@ -594,8 +596,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | SZA | rad | Solar zenith angle |
 | TEC | TECU | Total electron content |
@@ -604,8 +606,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Potential (kV) | kV | Potential (kV) |
 | Average Energy (keV) | keV | Average Energy (keV) |
@@ -619,42 +621,42 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
-| [O(3P)] | /m3 | [O(3P)] |
-| [O2] | /m3 | [O2] |
-| [N2] | /m3 | [N2] |
-| [N(4S)] | /m3 | [N(4S)] |
-| [NO] | /m3 | [NO] |
-| [He] | /m3 | [He] |
-| [CO2] | /m3 | [CO2] |
-| [N(2D)] | /m3 | [N(2D)] |
-| [N(2P)] | /m3 | [N(2P)] |
-| [H] | /m3 | [H] |
-| [O(1D)] | /m3 | [O(1D)] |
+| [O(3P)] | /m3 | Number density of O(3P) |
+| [O2] | /m3 | Number density of O2 |
+| [N2] | /m3 | Number density of N2 |
+| [N(4S)] | /m3 | Number density of N(4S) |
+| [NO] | /m3 | Number density of NO |
+| [He] | /m3 | Number density of He |
+| [CO2] | /m3 | Number density of CO2 |
+| [N(2D)] | /m3 | Number density of N(2D) |
+| [N(2P)] | /m3 | Number density of N(2P) |
+| [H] | /m3 | Number density of H |
+| [O(1D)] | /m3 | Number density of O(1D) |
 | Temperature | K | Neutral temperature |
 | Vn (east) | m/s | Eastward neutral wind |
 | Vn (north) | m/s | Northward neutral wind |
 | Vn (up) | m/s | Vertical neutral wind |
-| Vn (up,O(3P)) | m/s | Vn (up,O(3P)) |
-| Vn (up,O2) | m/s | Vn (up,O2) |
-| Vn (up,N2) | m/s | Vn (up,N2) |
-| Vn (up,N(4S)) | m/s | Vn (up,N(4S)) |
-| Vn (up,NO) | m/s | Vn (up,NO) |
-| Vn (up,He) | m/s | Vn (up,He) |
-| Vn (up,CO2) | m/s | Vn (up,CO2) |
-| [O(4S)+] | /m3 | [O(4S)+] |
-| [He+] | /m3 | [He+] |
-| [NO+] | /m3 | [NO+] |
-| [O2+] | /m3 | [O2+] |
-| [N2+] | /m3 | [N2+] |
-| [N+] | /m3 | [N+] |
-| [O(2D)+] | /m3 | [O(2D)+] |
-| [O(2P)+] | /m3 | [O(2P)+] |
-| [H+] | /m3 | [H+] |
-| [e-] | /m3 | [e-] |
+| Vn (up,O(3P)) | m/s | Vertical neutral wind for O(3P) |
+| Vn (up,O2) | m/s | Vertical neutral wind for O2 |
+| Vn (up,N2) | m/s | Vertical neutral wind for N2 |
+| Vn (up,N(4S)) | m/s | Vertical neutral wind for N(4S) |
+| Vn (up,NO) | m/s | Vertical neutral wind for NO |
+| Vn (up,He) | m/s | Vertical neutral wind for He |
+| Vn (up,CO2) | m/s | Vertical neutral wind for CO2 |
+| [O(4S)+] | /m3 | Number density of O(4S)+ |
+| [He+] | /m3 | Number density of He+ |
+| [NO+] | /m3 | Number density of NO+ |
+| [O2+] | /m3 | Number density of O2+ |
+| [N2+] | /m3 | Number density of N2+ |
+| [N+] | /m3 | Number density of N+ |
+| [O(2D)+] | /m3 | Number density of O(2D)+ |
+| [O(2P)+] | /m3 | Number density of O(2P)+ |
+| [H+] | /m3 | Number density of H+ |
+| [e-] | /m3 | Number density of e- |
 | eTemperature | K | Electron temperature |
 | iTemperature | K | Ion temperature |
 | Vi (east) | m/s | Eastward ion drift |
@@ -665,94 +667,94 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
-| N2+ + e | eV/m3/s | N2+ + e |
-| O2+ + e | eV/m3/s | O2+ + e |
-| N2+ + O | eV/m3/s | N2+ + O |
-| NO+ + e | eV/m3/s | NO+ + e |
-| N+ + O2 | eV/m3/s | N+ + O2 |
-| NO + N | eV/m3/s | NO + N |
-| O+ + O2 | eV/m3/s | O+ + O2 |
-| N + O2 | eV/m3/s | N + O2 |
-| O2+ + N | eV/m3/s | O2+ + N |
-| O2+ + NO | eV/m3/s | O2+ + NO |
-| O2+ + N2 | eV/m3/s | O2+ + N2 |
-| N2+ + O2 | eV/m3/s | N2+ + O2 |
-| N+ + O | eV/m3/s | N+ + O |
-| O+ + N2 | eV/m3/s | O+ + N2 |
-| O(1D) + N2 | eV/m3/s | O(1D) + N2 |
-| O(1D) + O2 | eV/m3/s | O(1D) + O2 |
-| O(1D) + O | eV/m3/s | O(1D) + O |
-| O(1D) + e | eV/m3/s | O(1D) + e |
-| N(2D) + O2 | eV/m3/s | N(2D) + O2 |
-| O+(2D) + e | eV/m3/s | O+(2D) + e |
-| N(2D) + O | eV/m3/s | N(2D) + O |
-| N(2D) + e | eV/m3/s | N(2D) + e |
-| O+(2D) + N2 | eV/m3/s | O+(2D) + N2 |
-| O+(2P) + e | eV/m3/s | O+(2P) + e |
-| O+(2P) + O | eV/m3/s | O+(2P) + O |
-| O+(2P) + N2 | eV/m3/s | O+(2P) + N2 |
+| N2+ + e | eV/m3/s | N2+ + e recombination heating rate |
+| O2+ + e | eV/m3/s | O2+ + e recombination heating rate |
+| N2+ + O | eV/m3/s | N2+ + O reaction heating rate |
+| NO+ + e | eV/m3/s | NO+ + e recombination heating rate |
+| N+ + O2 | eV/m3/s | N+ + O2 reaction heating rate |
+| NO + N | eV/m3/s | NO + N reaction heating rate |
+| O+ + O2 | eV/m3/s | O+ + O2 reaction heating rate |
+| N + O2 | eV/m3/s | N + O2 reaction heating rate |
+| O2+ + N | eV/m3/s | O2+ + N reaction heating rate |
+| O2+ + NO | eV/m3/s | O2+ + NO reaction heating rate |
+| O2+ + N2 | eV/m3/s | O2+ + N2 reaction heating rate |
+| N2+ + O2 | eV/m3/s | N2+ + O2 reaction heating rate |
+| N+ + O | eV/m3/s | N+ + O reaction heating rate |
+| O+ + N2 | eV/m3/s | O+ + N2 reaction heating rate |
+| O(1D) + N2 | eV/m3/s | O(1D) + N2 quench heating rate |
+| O(1D) + O2 | eV/m3/s | O(1D) + O2 quench heating rate |
+| O(1D) + O | eV/m3/s | O(1D) + O quench heating rate |
+| O(1D) + e | eV/m3/s | O(1D) + e quench heating rate |
+| N(2D) + O2 | eV/m3/s | N(2D) + O2 reaction heating rate |
+| O+(2D) + e | eV/m3/s | O+(2D) + e recombination heating rate |
+| N(2D) + O | eV/m3/s | N(2D) + O quench heating rate |
+| N(2D) + e | eV/m3/s | N(2D) + e quench heating rate |
+| O+(2D) + N2 | eV/m3/s | O+(2D) + N2 reaction heating rate |
+| O+(2P) + e | eV/m3/s | O+(2P) + e recombination heating rate |
+| O+(2P) + O | eV/m3/s | O+(2P) + O reaction heating rate |
+| O+(2P) + N2 | eV/m3/s | O+(2P) + N2 reaction heating rate |
 | Chemical Heating | eV/m3/s | Volumetric chemical heating rate |
 
 ### 1DEMI
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
-| Emission 2470A |  | Emission 2470A |
-| Emission 7320A |  | Emission 7320A |
-| Emission 3726A |  | Emission 3726A |
-| Emission 5200A |  | Emission 5200A |
-| Emission 10400A |  | Emission 10400A |
-| Emission 6300A |  | Emission 6300A |
-| Emission 6364A |  | Emission 6364A |
+| Emission 2470A |  | Emission at 2470A |
+| Emission 7320A |  | Emission at 7320A |
+| Emission 3726A |  | Emission at 3726A |
+| Emission 5200A |  | Emission at 5200A |
+| Emission 10400A |  | Emission at 10400A |
+| Emission 6300A |  | Emission at 6300A |
+| Emission 6364A |  | Emission at 6364A |
 
 ### 1DNEW
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
 | Local Time | hr | Local Time |
-| Latitude | degrees_north | Geographic latitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Solar Zenith Angle | rad | Solar Zenith Angle |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
-| [O(3P)] | /m3 | [O(3P)] |
-| [O2] | /m3 | [O2] |
-| [N2] | /m3 | [N2] |
-| [N(4S)] | /m3 | [N(4S)] |
-| [NO] | /m3 | [NO] |
-| [He] | /m3 | [He] |
-| [CO2] | /m3 | [CO2] |
-| [N(2D)] | /m3 | [N(2D)] |
-| [N(2P)] | /m3 | [N(2P)] |
-| [H] | /m3 | [H] |
-| [O(1D)] | /m3 | [O(1D)] |
+| [O(3P)] | /m3 | Number density of O(3P) |
+| [O2] | /m3 | Number density of O2 |
+| [N2] | /m3 | Number density of N2 |
+| [N(4S)] | /m3 | Number density of N(4S) |
+| [NO] | /m3 | Number density of NO |
+| [He] | /m3 | Number density of He |
+| [CO2] | /m3 | Number density of CO2 |
+| [N(2D)] | /m3 | Number density of N(2D) |
+| [N(2P)] | /m3 | Number density of N(2P) |
+| [H] | /m3 | Number density of H |
+| [O(1D)] | /m3 | Number density of O(1D) |
 | Temperature | K | Neutral temperature |
 | Vn (east) | m/s | Eastward neutral wind |
 | Vn (north) | m/s | Northward neutral wind |
 | Vn (up) | m/s | Vertical neutral wind |
-| Vn (up,O(3P)) | m/s | Vn (up,O(3P)) |
-| Vn (up,O2) | m/s | Vn (up,O2) |
-| Vn (up,N2) | m/s | Vn (up,N2) |
-| Vn (up,N(4S)) | m/s | Vn (up,N(4S)) |
-| Vn (up,NO) | m/s | Vn (up,NO) |
-| Vn (up,He) | m/s | Vn (up,He) |
-| Vn (up,CO2) | m/s | Vn (up,CO2) |
-| [O(4S)+] | /m3 | [O(4S)+] |
-| [He+] | /m3 | [He+] |
-| [NO+] | /m3 | [NO+] |
-| [O2+] | /m3 | [O2+] |
-| [N2+] | /m3 | [N2+] |
-| [N+] | /m3 | [N+] |
-| [O(2D)+] | /m3 | [O(2D)+] |
-| [O(2P)+] | /m3 | [O(2P)+] |
-| [H+] | /m3 | [H+] |
-| [e-] | /m3 | [e-] |
+| Vn (up,O(3P)) | m/s | Vertical neutral wind for O(3P) |
+| Vn (up,O2) | m/s | Vertical neutral wind for O2 |
+| Vn (up,N2) | m/s | Vertical neutral wind for N2 |
+| Vn (up,N(4S)) | m/s | Vertical neutral wind for N(4S) |
+| Vn (up,NO) | m/s | Vertical neutral wind for NO |
+| Vn (up,He) | m/s | Vertical neutral wind for He |
+| Vn (up,CO2) | m/s | Vertical neutral wind for CO2 |
+| [O(4S)+] | /m3 | Number density of O(4S)+ |
+| [He+] | /m3 | Number density of He+ |
+| [NO+] | /m3 | Number density of NO+ |
+| [O2+] | /m3 | Number density of O2+ |
+| [N2+] | /m3 | Number density of N2+ |
+| [N+] | /m3 | Number density of N+ |
+| [O(2D)+] | /m3 | Number density of O(2D)+ |
+| [O(2P)+] | /m3 | Number density of O(2P)+ |
+| [H+] | /m3 | Number density of H+ |
+| [e-] | /m3 | Number density of e- |
 | eTemperature | K | Electron temperature |
 | iTemperature | K | Ion temperature |
 | Vi (east) | m/s | Eastward ion drift |
@@ -770,8 +772,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | EUV Heating (K/s) | K/s | EUV Heating (K/s) |
 | Conduction (K/s) | K/s | Conduction (K/s) |
@@ -809,8 +811,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Electron Density | /m3 | Electron Density |
 
@@ -818,42 +820,42 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Rho | kg/m3 | Total neutral mass density |
-| [O(3P)] | /m3 | [O(3P)] |
-| [O2] | /m3 | [O2] |
-| [N2] | /m3 | [N2] |
-| [N(4S)] | /m3 | [N(4S)] |
-| [NO] | /m3 | [NO] |
-| [He] | /m3 | [He] |
-| [CO2] | /m3 | [CO2] |
-| [N(2D)] | /m3 | [N(2D)] |
-| [N(2P)] | /m3 | [N(2P)] |
-| [H] | /m3 | [H] |
-| [O(1D)] | /m3 | [O(1D)] |
+| [O(3P)] | /m3 | Number density of O(3P) |
+| [O2] | /m3 | Number density of O2 |
+| [N2] | /m3 | Number density of N2 |
+| [N(4S)] | /m3 | Number density of N(4S) |
+| [NO] | /m3 | Number density of NO |
+| [He] | /m3 | Number density of He |
+| [CO2] | /m3 | Number density of CO2 |
+| [N(2D)] | /m3 | Number density of N(2D) |
+| [N(2P)] | /m3 | Number density of N(2P) |
+| [H] | /m3 | Number density of H |
+| [O(1D)] | /m3 | Number density of O(1D) |
 | Temperature | K | Neutral temperature |
 | Vn (east) | m/s | Eastward neutral wind |
 | Vn (north) | m/s | Northward neutral wind |
 | Vn (up) | m/s | Vertical neutral wind |
-| Vn (up,O(3P)) | m/s | Vn (up,O(3P)) |
-| Vn (up,O2) | m/s | Vn (up,O2) |
-| Vn (up,N2) | m/s | Vn (up,N2) |
-| Vn (up,N(4S)) | m/s | Vn (up,N(4S)) |
-| Vn (up,NO) | m/s | Vn (up,NO) |
-| Vn (up,He) | m/s | Vn (up,He) |
-| Vn (up,CO2) | m/s | Vn (up,CO2) |
-| [O(4S)+] | /m3 | [O(4S)+] |
-| [He+] | /m3 | [He+] |
-| [NO+] | /m3 | [NO+] |
-| [O2+] | /m3 | [O2+] |
-| [N2+] | /m3 | [N2+] |
-| [N+] | /m3 | [N+] |
-| [O(2D)+] | /m3 | [O(2D)+] |
-| [O(2P)+] | /m3 | [O(2P)+] |
-| [H+] | /m3 | [H+] |
-| [e-] | /m3 | [e-] |
+| Vn (up,O(3P)) | m/s | Vertical neutral wind for O(3P) |
+| Vn (up,O2) | m/s | Vertical neutral wind for O2 |
+| Vn (up,N2) | m/s | Vertical neutral wind for N2 |
+| Vn (up,N(4S)) | m/s | Vertical neutral wind for N(4S) |
+| Vn (up,NO) | m/s | Vertical neutral wind for NO |
+| Vn (up,He) | m/s | Vertical neutral wind for He |
+| Vn (up,CO2) | m/s | Vertical neutral wind for CO2 |
+| [O(4S)+] | /m3 | Number density of O(4S)+ |
+| [He+] | /m3 | Number density of He+ |
+| [NO+] | /m3 | Number density of NO+ |
+| [O2+] | /m3 | Number density of O2+ |
+| [N2+] | /m3 | Number density of N2+ |
+| [N+] | /m3 | Number density of N+ |
+| [O(2D)+] | /m3 | Number density of O(2D)+ |
+| [O(2P)+] | /m3 | Number density of O(2P)+ |
+| [H+] | /m3 | Number density of H+ |
+| [e-] | /m3 | Number density of e- |
 | eTemperature | K | Electron temperature |
 | iTemperature | K | Ion temperature |
 | Vi (east) | m/s | Eastward ion drift |
@@ -876,8 +878,8 @@ hand.
 
 | Variable | Units | Description |
 |---|---|---|
-| Longitude | degrees_east | Geographic longitude |
-| Latitude | degrees_north | Geographic latitude |
+| Longitude | rad (degrees in netcdf) | Geographic longitude |
+| Latitude | rad (degrees in netcdf) | Geographic latitude |
 | Altitude | m | Altitude above surface |
 | Electron Density | /m3 | Electron Density |
 | Electron Temperature | K | Electron Temperature |

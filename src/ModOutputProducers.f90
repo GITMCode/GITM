@@ -519,9 +519,11 @@ contains
       return
     endif
 
-    write(iUnit, '(a)') '# All GITM output types and their variables & units.'
-    write(iUnit, '(a)') '# Legacy and mpiio .bin files hold geographic longitude and'
-    write(iUnit, '(a)') '# latitude in radians.'
+    write(iUnit, '(a)') '# All GITM output types and their variables, units & long names,'
+    write(iUnit, '(a)') '# as GITM writes them (legacy and mpiio .bin files).'
+    write(iUnit, '(a)') '# netCDF files differ in two ways: variable names are sanitized'
+    write(iUnit, '(a)') '# (the name here is kept in the gitm_name attribute), and'
+    write(iUnit, '(a)') '# Longitude, Latitude, GeoLon and GeoLat are in degrees.'
     write(iUnit, '(a)') 'type,variable,units,long_name'
     do i = 1, nContainers
       do j = 1, containers(i)%nVars
@@ -570,10 +572,9 @@ contains
   ! Grid: magnetic (nMagLons+1) x nMagLats, no altitude.
   ! Axis variables are 1D; all others are 2D (degenerate 3rd dim = 1).
   ! Units: MagLon/MagLat are already degrees in the model; MLT is hours.
-  ! GeoLat/GeoLon are put raw, in radians.  The declared 'degrees_east' /
-  ! 'degrees_north' below describe what the NETCDF backend publishes, since it
-  ! is the only backend that converts (see nc_is_geo_lonlat in
-  ! ModOutputNetCDF.F90).  legacy/mpiio .bin carry radians.
+  ! GeoLat/GeoLon are put in radians, like every geographic lon/lat.  The
+  ! netcdf backend converts them to degrees (nc_is_geo_lonlat in
+  ! ModOutputNetCDF.F90).
   ! ---------------------------------------------------------------------------
   subroutine define_schema_2dmel(c)
     use ModElectrodynamics, only: nMagLats, nMagLons
@@ -604,10 +605,10 @@ contains
     call c%define_var('MLT', units='hr', &
                       shape3=[nMagLons + 1, nMagLats, 1], &
                       longName='Magnetic local time')
-    call c%define_var('GeoLat', units='degrees_north', &
+    call c%define_var('GeoLat', units='rad', &
                       shape3=[nMagLons + 1, nMagLats, 1], &
                       longName='Geographic latitude')
-    call c%define_var('GeoLon', units='degrees_east', &
+    call c%define_var('GeoLon', units='rad', &
                       shape3=[nMagLons + 1, nMagLats, 1], &
                       longName='Geographic longitude')
     call c%define_var('PedCond', units='S', &
@@ -1229,8 +1230,8 @@ contains
     c%nGhostCells = 0
     nGC = c%nGhostCells
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nLons + 2*nGC, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nLats + 2*nGC, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nLons + 2*nGC, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nLats + 2*nGC, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', &
                       shape3=[nLons + 2*nGC, nLats + 2*nGC, nAlts + 2*nGC])
     call c%define_var('Rho', units='kg/m3', &
@@ -1590,8 +1591,8 @@ contains
     c%nGhostCells = 0
     nGC = c%nGhostCells
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nLons + 2*nGC, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nLats + 2*nGC, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nLons + 2*nGC, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nLats + 2*nGC, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nLons + 2*nGC, nLats + 2*nGC, 1])
     call c%define_var('LT', units='hr', shape3=[nLons + 2*nGC, nLats + 2*nGC, 1])
     call c%define_var('TEC', units='TECU', shape3=[nLons + 2*nGC, nLats + 2*nGC, 1])
@@ -1856,8 +1857,8 @@ contains
     c%cType = '1DGLO'
     c%gridKind = GRID_MAG_2D
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nAlts, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     call c%define_var('6300 A Emission', units='', shape3=[nAlts, 1, 1])
     call c%define_var('PhotoElectronUp', units='', shape3=[nAlts, 1, 1])
@@ -1912,8 +1913,8 @@ contains
     c%cType = '1DEMI'
     c%gridKind = GRID_MAG_2D
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nAlts, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     do i = 1, nEmissions
       call c%define_var('Emission '//trim(cEmissions(i)), units='', shape3=[nAlts, 1, 1], &
@@ -1965,8 +1966,8 @@ contains
     c%cType = '1DTHM'
     c%gridKind = GRID_MAG_2D
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nAlts, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     call c%define_var('EUV Heating (K/s)', units='K/s', shape3=[nAlts, 1, 1])
     call c%define_var('Conduction (K/s)', units='K/s', shape3=[nAlts, 1, 1])
@@ -2101,8 +2102,8 @@ contains
     c%cType = '1DCHM'
     c%gridKind = GRID_MAG_2D
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nAlts, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     ! Same ChemicalHeatingSpecies/Element_Charge/Dt heating rates that 3DCHM
     ! writes; they sum to the 'Chemical Heating' total below. See fill_1dchm.
@@ -2318,8 +2319,8 @@ contains
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nLons, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nLats, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nLons, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nLats, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nLons, nLats, nAlts])
     do i = 1, nUsrVars3D
       call c%define_var(trim(UsrVars3D(i)%name), units=trim(UsrVars3D(i)%units), &
@@ -2360,8 +2361,8 @@ contains
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nLons, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nLats, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nLons, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nLats, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nLons, nLats, 1])
     do i = 1, nUsrVars2D
       call c%define_var(trim(UsrVars2D(i)%name), units=trim(UsrVars2D(i)%units), &
@@ -2402,8 +2403,8 @@ contains
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[nAlts, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[nAlts, 1, 1])
     do i = 1, nUsrVars1D
       call c%define_var(trim(UsrVars1D(i)%name), units=trim(UsrVars1D(i)%units), &
@@ -2458,8 +2459,8 @@ contains
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
-    call c%define_var('Longitude', units='degrees_east', shape3=[1, 1, 1], is_axis=.true.)
-    call c%define_var('Latitude', units='degrees_north', shape3=[1, 1, 1], is_axis=.true.)
+    call c%define_var('Longitude', units='rad', shape3=[1, 1, 1], is_axis=.true.)
+    call c%define_var('Latitude', units='rad', shape3=[1, 1, 1], is_axis=.true.)
     call c%define_var('Altitude', units='m', shape3=[1, 1, 1])
     do i = 1, nUsrVars0D
       call c%define_var(trim(UsrVars0D(i)%name), units=trim(UsrVars0D(i)%units), &

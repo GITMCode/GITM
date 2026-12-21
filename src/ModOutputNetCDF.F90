@@ -548,6 +548,7 @@ contains
     character(len=80) :: varname
     character(len=80) :: coord_units
     character(len=16) :: cLonName, cLatName, cLonUnits, cLatUnits
+    character(len=64) :: cUnits
     character(len=30) :: coord_str
     character(len=40) :: coordTag
     logical :: isCoordField
@@ -653,10 +654,13 @@ contains
         ierr = nfmpi_put_att_real(ncid, varids(iV), "_FillValue", NF_FLOAT, &
                                   1_MPI_OFFSET_KIND, [real(fillNaN, kind=4)])
       endif
-      if (len_trim(containers(iTypeIdx)%vars(iV)%units) > 0) then
-        attlen = int(len_trim(containers(iTypeIdx)%vars(iV)%units), MPI_OFFSET_KIND)
-        ierr = nfmpi_put_att_text(ncid, varids(iV), "units", attlen, &
-                                  trim(containers(iTypeIdx)%vars(iV)%units))
+      ! Geographic lon/lat are written in degrees (see nc_geo_lonlat_units);
+      ! every other variable keeps its declared units.
+      cUnits = nc_geo_lonlat_units(containers(iTypeIdx)%vars(iV)%name)
+      if (len_trim(cUnits) == 0) cUnits = containers(iTypeIdx)%vars(iV)%units
+      if (len_trim(cUnits) > 0) then
+        attlen = int(len_trim(cUnits), MPI_OFFSET_KIND)
+        ierr = nfmpi_put_att_text(ncid, varids(iV), "units", attlen, trim(cUnits))
       endif
       if (len_trim(containers(iTypeIdx)%vars(iV)%longName) > 0) then
         attlen = int(len_trim(containers(iTypeIdx)%vars(iV)%longName), MPI_OFFSET_KIND)
@@ -839,6 +843,25 @@ contains
       nc_is_geo_lonlat = .false.
     end select
   end function nc_is_geo_lonlat
+
+  ! ---------------------------------------------------------------------------
+  ! nc_geo_lonlat_units: the units attribute for a geographic lon/lat
+  ! variable, which this backend converts to degrees; '' for any other name.
+  ! The containers (and output_schema.csv) declare these in 'rad', what the
+  ! fills put and .bin files hold.
+  ! ---------------------------------------------------------------------------
+  function nc_geo_lonlat_units(name) result(cUnits)
+    character(len=*), intent(in) :: name
+    character(len=16) :: cUnits
+    select case (trim(name))
+    case ('Longitude', 'GeoLon')
+      cUnits = 'degrees_east'
+    case ('Latitude', 'GeoLat')
+      cUnits = 'degrees_north'
+    case default
+      cUnits = ''
+    end select
+  end function nc_geo_lonlat_units
 
   ! ---------------------------------------------------------------------------
   ! nc_coord_names: horizontal dim/coord names and units for a container.

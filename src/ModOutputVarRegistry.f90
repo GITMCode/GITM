@@ -39,8 +39,8 @@ module ModOutputVarRegistry
   type(VarMeta), parameter :: &
     VarTable(*) = [ &
     ! -- coordinates (shared by every geographic type) ----------------------
-    VarMeta('Longitude', 'degrees_east', 'Geographic longitude'), &
-    VarMeta('Latitude', 'degrees_north', 'Geographic latitude'), &
+    VarMeta('Longitude', 'rad', 'Geographic longitude'), &
+    VarMeta('Latitude', 'rad', 'Geographic latitude'), &
     VarMeta('Altitude', 'm', 'Altitude above surface'), &
     ! -- neutral state ------------------------------------------------------
     VarMeta('Rho', 'kg/m3', 'Total neutral mass density'), &

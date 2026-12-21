@@ -39,6 +39,11 @@ END = "<!-- END GENERATED TABLES -->"
 # wired to the GLOW emissions), so they get no table. outputs.md says why.
 NO_TABLE = {"3DGLO", "1DGLO"}
 
+# The schema gives units as GITM writes them (.bin). The netcdf backend
+# converts these geographic coordinates from radians to degrees, so their
+# table cell says so.
+NETCDF_DEGREES = {"Longitude", "Latitude", "GeoLon", "GeoLat"}
+
 
 def read_rows(path):
     """The schema rows of a csv file, skipping its '#' comment lines."""
@@ -57,13 +62,21 @@ def cell(text):
     return text.strip().replace("|", "\\|")
 
 
+def units_cell(row):
+    """The Units cell of one schema row."""
+    units = cell(row["units"])
+    if row["variable"].strip() in NETCDF_DEGREES and units == "rad":
+        units += " (degrees in netcdf)"
+    return units
+
+
 def make_tables(rows):
     out = []
     for t in types_in(rows):
         if t in NO_TABLE:
             continue
         out += [f"### {t}", "", "| Variable | Units | Description |", "|---|---|---|"]
-        out += [f"| {cell(r['variable'])} | {cell(r['units'])} | {cell(r['long_name'])} |"
+        out += [f"| {cell(r['variable'])} | {units_cell(r)} | {cell(r['long_name'])} |"
                 for r in rows if r["type"] == t]
         out.append("")
     return "\n".join(out)
