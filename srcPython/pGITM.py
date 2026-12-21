@@ -22,6 +22,7 @@ import os
 from glob import glob
 from subprocess import run
 import argparse
+import csv
 import re
 import datetime
 import numpy as np
@@ -122,6 +123,110 @@ def write_gitm_file(file, data, doReverse = False, isVerbose = False):
     fp.close()
     
 
+def _resolve_varname(oldName):
+    """
+    Common method for resolving a NetCDF shortname from what GITM wrote.
+
+    Also resolves the name conflict between the 1D mlon/mlat dimension
+    and the (3/4)-D variables.
+    """
+
+    newName = variables.get_short_names([oldName])[0]
+    newName = newName.replace('[', '').replace(']', '')
+    if 'mlon' in oldName:
+        newName = 'MagLon'
+    if 'mlat' in oldName:
+        newName='MagLat'
+
+    return newName
+
+def _to_degrees(arr, rad_max):
+    """Convert arr from radians to degrees if its values look like radians.
+
+    Thresholds: radian lon spans at most ~2*pi + ghost (~7); radian lat
+    ~pi/2 + ghost (~2); degree grids reach ~360 / ~90.
+    """
+    return np.rad2deg(arr) if np.nanmax(np.abs(arr)) <= rad_max else arr
+
+
+def geo_to_degrees(data):
+    """Put geographic lon/lat in data into degrees, in place.
+
+    The .bin files hold geographic lon/lat in radians; netCDF holds degrees.
+    Longitude/Latitude are the grid of geographic types; GeoLon/GeoLat are
+    data variables on the magnetic grid of 2DMEL. Magnetic mlon/mlat are
+    already degrees. Every record goes through here, whether it creates
+    the file or is appended to it.
+    """
+    for name, rad_max in (('Longitude', 8.0), ('Latitude', 3.5),
+                          ('GeoLon', 8.0), ('GeoLat', 3.5)):
+        if name in data:
+            data[name] = _to_degrees(data[name], rad_max)
+
+
+_SCHEMA_CACHE = {}
+
+def read_output_schema(dataDir):
+    """Read the run's output_schema.csv from data/.
+
+    File contains each variable as GITM names it with (its units and long
+    name, as the netCDF backend writes them) for every output type.
+
+    Returns a dict {(type, gitm_name): (units, long_name)}, empty if the
+    file is not there (e.g. runs made before the schema existed).
+    """
+    path = os.path.join(dataDir, 'output_schema.csv')
+    if path not in _SCHEMA_CACHE:
+        schema = {}
+        if os.path.exists(path):
+            with open(path, newline='') as fh:
+                rows = csv.reader(line for line in fh
+                                  if not line.startswith('#'))
+                for row in rows:
+                    if len(row) < 4 or row[0] == 'type':
+                        continue
+                    schema[(row[0], row[1])] = (row[2], row[3])
+        _SCHEMA_CACHE[path] = schema
+    return _SCHEMA_CACHE[path]
+
+
+# Geographic lon/lat are radians in .bin and in output_schema.csv;
+# geo_to_degrees converts them, so their units are always these.
+_DEGREE_UNITS = {'Longitude': 'degrees_east', 'GeoLon': 'degrees_east',
+                 'Latitude': 'degrees_north', 'GeoLat': 'degrees_north'}
+# Without a schema, PyITM's units are used, except these (PyITM says km for
+# altitude; GITM writes metres).
+_FALLBACK_UNITS = dict(_DEGREE_UNITS, Altitude='m')
+
+def variable_attributes(data, varname):
+    """Return (units, long_name) for one variable.
+
+    Taken from output_schema.csv, so binary matches the native netCDF backend.
+    For a variable the schema lacks (or with no schema), fall back to PyITM's table.
+    """
+    gitmName = data.get('gitm_names', {}).get(varname, varname)
+    key = (data.get('outputType'), gitmName)
+    schema = data.get('schema', {})
+    if key in schema:
+        units, longName = schema[key]
+        return _DEGREE_UNITS.get(varname, units), longName
+
+    longName = variables.get_long_names([varname])[0]
+    getUnit = getattr(variables, 'get_unit', None)
+    if getUnit is not None:
+        pyitmUnit = getUnit(varname)
+        suffix = ' (' + pyitmUnit + ')'
+        if pyitmUnit and longName.endswith(suffix):
+            longName = longName[:-len(suffix)]
+    else:
+        # Older PyITM has no get_unit; its long names end in "(unit)".
+        pyitmUnit = ''
+        m = re.match(r'^(.*\S)\s*\(([^()]*)\)$', longName)
+        if m and longName != varname:
+            longName, pyitmUnit = m.group(1), m.group(2)
+    return _FALLBACK_UNITS.get(varname, pyitmUnit), longName
+
+
 def create_netcdf(filename, data, isVerbose=False):
 
     if isVerbose:
@@ -139,13 +244,11 @@ def create_netcdf(filename, data, isVerbose=False):
         xsrc, ysrc = 'Longitude', 'Latitude'
         xlong, ylong = 'Longitude', 'Latitude'
         xunits, yunits = 'degrees_east', 'degrees_north'
-        is_geographic = True
     elif 'mlon' in data:
         xname, yname = 'mlon', 'mlat'
         xsrc, ysrc = 'mlon', 'mlat'
         xlong, ylong = 'Magnetic Longitude', 'Magnetic Latitude'
         xunits, yunits = 'degrees', 'degrees'
-        is_geographic = False
     else:
         raise ValueError(
             "create_netcdf: no recognized horizontal coordinate variables "
@@ -180,25 +283,7 @@ def create_netcdf(filename, data, isVerbose=False):
             print(" --> Attributes added. Current ncfile:")
             print(ncfile)
 
-        # convert to rad -> deg when the values look like radians, so we don't leave
-        # radians unconverted nor double-convert already-degree data. Magnetic grids are
-        # stored internally in degrees, so this guard only checks geographic grids.
-
-        # Thresholds: radian lon spans at most ~2*pi + ghost (~7); radian lat
-        # ~pi/2 + ghost (~2); degree grids reach ~360 / ~90.
-        def _to_degrees(arr, rad_max):
-            return np.rad2deg(arr) if np.nanmax(np.abs(arr)) <= rad_max else arr
-
-        if is_geographic:
-            data[xsrc] = _to_degrees(data[xsrc], 8.0)
-            data[ysrc] = _to_degrees(data[ysrc], 3.5)
-
-        # 2DMEL carries geographic lon/lat as DATA variables on a magnetic
-        # grid, so they do not fire the axes-only branch above
-        # Convert to degrees if the values look like radians
-        for _geo_name, _rad_max in (('GeoLon', 8.0), ('GeoLat', 3.5)):
-            if _geo_name in data:
-                data[_geo_name] = _to_degrees(data[_geo_name], _rad_max)
+        geo_to_degrees(data)
 
         # We'll try to add the coordinates, if they can be added cleanly...
         if np.all(data[xsrc][0, 0, :] == data[xsrc]):
@@ -226,22 +311,15 @@ def create_netcdf(filename, data, isVerbose=False):
 
         # Then put the variables in
         for varname in data['vars']:
-            unit = None
-            newname = variables.get_short_names([varname])[0]
-            newname = newname.replace('[', '').replace(']', '')
+            newname = _resolve_varname(varname)
             thisvar = ncfile.createVariable(newname, np.float64,
                                             ('time', xname, yname, 'z'))
             thisvar[0, :, :, :] = data[varname].T
-            if 'V' in newname:
-                unit = 'm/s'
-            elif '[' in varname:
-                unit='/m3'
-            elif 'Temp' in varname:
-                unit = 'K'
-            if unit:
-                ncfile[newname].units = unit
-            
-            ncfile[newname].long_name = variables.get_long_names([varname])[0]
+            units, longName = variable_attributes(data, varname)
+            if units:
+                thisvar.units = units
+            thisvar.long_name = longName
+            thisvar.gitm_name = data.get('gitm_names', {}).get(varname, varname)
 
     return
 
@@ -256,9 +334,9 @@ def append_netcdf(filename, data, isVerbose):
         reftime = datetime.datetime.strptime(time.units.split("since ")[-1], "%Y-%m-%d")
         time[len(time)] = (data["time"] - reftime).total_seconds()
 
+        geo_to_degrees(data)
         for varname in data['vars']:
-            newname = variables.get_short_names([varname])[0]
-            newname = newname.replace('[', '').replace(']', '')
+            newname = _resolve_varname(varname)
             ncfile[newname][-1, :, :, :] = data[varname].T
 
     return
@@ -477,6 +555,8 @@ def read_header(headerFile, isVerbose = False):
         m = re.match(r'VARIABLE', smashed)
         if m:
             headerInfo['vars'] = []
+            # The name as GITM wrote it (spaces kept), for netCDF gitm_name
+            headerInfo['gitm_names'] = {}
             for iV in range(headerInfo['nVars']):
                 v = lines[iLine + 1 + iV][7:]
                 v = v.strip('\n')
@@ -487,6 +567,10 @@ def read_header(headerFile, isVerbose = False):
                 if (isVerbose):
                     print('   --> Var ', iV, ': ', nv)
                 headerInfo['vars'].append(nv)
+                raw = lines[iLine + 1 + iV][7:].strip()
+                for marker in ('!U', '!N', '!D'):
+                    raw = raw.replace(marker, '')
+                headerInfo['gitm_names'][nv] = raw
             
         m = re.match(r'TIME', smashed)
         if m:
@@ -498,7 +582,8 @@ def read_header(headerFile, isVerbose = False):
             iSecond = get_int(lines[iLine + 6])
             iMilli = get_int(lines[iLine + 7])
             headerInfo['time'] = \
-                datetime.datetime(iYear, iMonth, iDay, iHour, iMinute, iSecond, iMilli)
+                datetime.datetime(iYear, iMonth, iDay, iHour, iMinute, iSecond,
+                                  iMilli * 1000)
             iLine += 4
 
         m = re.match(r'FORMAT', smashed)
@@ -615,6 +700,10 @@ def process_one_file(header, isVerbose = False, dowrite=True,
             print('   -> found key in header : ', key)
             print('      value : ', headerInfo[key])
         data[key] = headerInfo[key]
+
+    # Get netCDF attributes from output_schema.csv
+    data['outputType'] = os.path.basename(header).split('_')[0]
+    data['schema'] = read_output_schema(os.path.dirname(os.path.abspath(header)))
 
     data['nLonsTotal'] = data['nBlocksLon'] * data['nLons'] + 2 * data['nGhostsLon']
     data['nLatsTotal'] = data['nBlocksLat'] * data['nLats'] + 2 * data['nGhostsLat']
