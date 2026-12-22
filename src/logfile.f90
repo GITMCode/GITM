@@ -24,8 +24,8 @@
 !----------------------------------------------------------------------------
 
 subroutine get_log_info(SSLon, SSLat, GlobalMinTemp, GlobalMaxTemp, &
-                        GlobalMinVertVel, GlobalMaxVertVel, AverageTemp, AverageVertVel, &
-                        TotalVolume, SSVTEC)
+                        GlobalMinVertVel, GlobalMaxVertVel, AverageTemp, &
+                        AverageVertVel, TotalVolume, SSVTEC)
 
   use ModGITM
 
@@ -103,6 +103,7 @@ subroutine logfile(dir)
   use ModIndicesInterfaces
   use ModIoUnit, ONLY: io_unit_new
   use ModUtilities, ONLY: flush_unit
+  use ModEuv, only: TotalIntegratedEuvEnergy
 
   implicit none
 
@@ -137,17 +138,23 @@ subroutine logfile(dir)
       usestatisticalmodelsonly, " Apex: ", useApex
     if (useEUVdata) then
       write(iLogFileUnit_, '(a,L2,a)') "# EUV Data: ", useEUVdata, "File: ", &
-        cEUVFile
+        trim(cEUVFile)
     else
       write(iLogFileUnit_, '(a,L2)') "# EUV Data: ", useEUVdata
     endif
     write(iLogFileUnit_, '(4(a))') "# E-Field Model: ", trim(cPotentialModel), &
       " Auroral Model: ", trim(cAuroralModel)
-    write(iLogFileUnit_, '(a,a15)') "# AMIE: ", cAmieFileNorth, cAmieFileSouth
+    write(iLogFileUnit_, '(a,a15)') "# AMIE: ", trim(cAmieFileNorth), trim(cAmieFileSouth)
     write(iLogFileUnit_, '(3(a,L2))') "# Solar Heating: ", useSolarHeating, &
       " Joule Heating: ", useJouleHeating
     write(iLogFileUnit_, '(2(a,L2))') "# NO Cooling: ", useNOCooling, &
       " O Cooling: ", useOCooling
+    if (UseB107) then
+      write(iLogFileUnit_, '(a)') "# Solar index:   B10.7"// &
+        " (The F107/F107A columns are raw F10.7)"
+    else
+      write(iLogFileUnit_, '(a)') "# Solar index:   F10.7"
+    endif
     write(iLogFileUnit_, '(3(a,L2))') "# Conduction: ", useConduction, &
       " Turbulent Conduction: ", useTurbulentCond
     write(iLogFileUnit_, '(3(a,L2))') "# Pressure Grad: ", &
@@ -162,11 +169,14 @@ subroutine logfile(dir)
     write(iLogFileUnit_, '(a)') " "
     write(iLogFileUnit_, '(a)') "#START"
     write(iLogFileUnit_, '(a)') &
-      "   iStep year month day hour min sec  ms      dt "// &
-      "min(T) max(T) mean(T) min(VV) max(VV) mean(VV) F107 F107A "// &
-      "By Bz Vx HP HPn HPs HPn_diff HPs_diff HPn_w HPs_w HPn_m HPs_m "// &
-      "CPCPn CPCPs "// &
-      "SubsolarLon SubsolarLat SubsolarVTEC"
+      "   iStep yyyy mm dd HH MM SS  ms      dt"// &
+      "    min(T)    max(T)   mean(T)   min(VV)   max(VV)  mean(VV)"// &
+      "      F107     F107A        By        Bz        Vx"// &
+      "        HP       HPn       HPs  HPn_diff  HPs_diff"// &
+      "     HPn_w     HPs_w     HPn_m     HPs_m"// &
+      "     CPCPn     CPCPs"// &
+      " SubSolLon SubSolLat SubsolVTEC   IntEUV"
+
   endif
 
   call get_subsolar(CurrentTime, VernalTime, SSLon, SSLat)
@@ -243,23 +253,40 @@ subroutine logfile(dir)
     AverageVertVel = AverageVertVel/TotalVolume
 
     call get_f107(CurrentTime, f107, iError)
+    if (iError /= 0) f107 = 0.0
     call get_f107A(CurrentTime, f107A, iError)
+    if (iError /= 0) f107A = 0.0
     call get_IMF_By(CurrentTime, by, iError)
+    if (iError /= 0) by = 0.0
     call get_IMF_Bz(CurrentTime, bz, iError)
+    if (iError /= 0) bz = 0.0
     call get_sw_v(CurrentTime, Vx, iError)
+    if (iError /= 0) Vx = 0.0
     call get_hpi(CurrentTime, Hpi, iError)
+    if (iError /= 0) Hpi = 0.0
 
     if (Is1D) SSVTEC = -1.0
 
-    write(iLogFileUnit_, "(i8,i5,5i3,i4,f8.4,6f9.1,5f7.1,9f8.1,2f7.1,3f8.3)") &
-      iStep, iTimeArray, &  ! i8, i5, 5i3, i4
-      dt, &  ! f8.4
-      minTemp, maxTemp, AverageTemp, minVertVel, maxVertVel, AverageVertVel, & ! 6f9.1
-      f107, f107A, By, Bz, Vx, &  ! 5f7.1
+    ! Format: (i8,i5,5i3,i4,f8.3,26f10.3)
+    !   i8        — iStep
+    !   i5,5i3,i4 — yyyy mm dd HH MM SS ms (ms rounded to 10ms to avoid fp drift)
+    !   f8.3      — dt
+    !   6f10.3    — min/max/mean temperature (K), min/max/mean vertical velocity (m/s)
+    !   5f10.3    — F107, F107A, By (nT), Bz (nT), Vx (km/s)
+    !   9f10.3    — HP, HPn, HPs, HPn_diff, HPs_diff, HPn_w, HPs_w, HPn_m, HPs_m (GW)
+    !   2f10.3    — CPCPn, CPCPs (kV)
+    !   3f10.3    — SubsolarLon (deg), SubsolarLat (deg), SubsolarVTEC (TECU)
+    !   1f10.3    — TotalIntegratedEuvEnergy
+
+    write(iLogFileUnit_, "(i8,i5,5i3,i4,f8.3,27f10.3)") &
+      iStep, iTimeArray(1:6), iTimeArray(7), &
+      dt, &
+      minTemp, maxTemp, AverageTemp, minVertVel, maxVertVel, AverageVertVel, &
+      f107, f107A, By, Bz, Vx, &
       Hpi, HPn/1.0e9, HPs/1.0e9, &
-      HPn_d/1.0e9, HPs_d/1.0e9, HPn_w/1.0e9, HPs_w/1.0e9, HPn_m/1.0e9, HPs_m/1.0e9, & ! 9f8.1
-      CPCPn, CPCPs, & ! 2f7.1
-      SSLon, SSLat, SSVTEC   ! 3f8.3
+      HPn_d/1.0e9, HPs_d/1.0e9, HPn_w/1.0e9, HPs_w/1.0e9, HPn_m/1.0e9, HPs_m/1.0e9, &
+      CPCPn, CPCPs, &
+      SSLon, SSLat, SSVTEC, TotalIntegratedEuvEnergy
 
     call flush_unit(iLogFileUnit_)
   endif
@@ -284,7 +311,7 @@ subroutine write_code_information(dir)
   character(len=*), intent(in) :: dir
 
   integer, dimension(7) :: iTime
-  integer :: i
+  integer :: i, iFile
 
   if (iProc == 0) then
 
@@ -354,6 +381,16 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) LonEnd
     write(iCodeInfoFileUnit_, *) ""
 
+    write(iCodeInfoFileUnit_, *) "#ALTITUDE"
+    write(iCodeInfoFileUnit_, *) AltMin
+    write(iCodeInfoFileUnit_, *) AltMax
+    write(iCodeInfoFileUnit_, *) UseStretchedAltitude
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#DHFACTOR"
+    write(iCodeInfoFileUnit_, *) dHFactor
+    write(iCodeInfoFileUnit_, *) ""
+
     write(iCodeInfoFileUnit_, *) "#DIFFUSION"
     write(iCodeInfoFileUnit_, *) UseDiffusion
     write(iCodeInfoFileUnit_, *) EddyDiffusionCoef
@@ -367,12 +404,22 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) ThermalConduction_s
     write(iCodeInfoFileUnit_, *) ""
 
+    write(iCodeInfoFileUnit_, *) "#USETESTVISCOSITY"
+    write(iCodeInfoFileUnit_, *) TestViscosityFactor
+    write(iCodeInfoFileUnit_, *) ""
+
     write(iCodeInfoFileUnit_, *) "#PHOTOELECTRON"
     write(iCodeInfoFileUnit_, *) PhotoElectronHeatingEfficiency
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#NEUTRALHEATING"
     write(iCodeInfoFileUnit_, *) NeutralHeatingEfficiency
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#EUVSCALE"
+    write(iCodeInfoFileUnit_, *) EuvScaleBase
+    write(iCodeInfoFileUnit_, *) EuvScaleSlope
+    write(iCodeInfoFileUnit_, *) EuvScaleF107aRef
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#CFL"
@@ -388,13 +435,6 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) f107
     write(iCodeInfoFileUnit_, *) f107a
     write(iCodeInfoFileUnit_, *) ""
-
-!     write(iCodeInfoFileUnit_,*) "#SOLARWIND"
-!     write(iCodeInfoFileUnit_,*) bx
-!     write(iCodeInfoFileUnit_,*) by
-!     write(iCodeInfoFileUnit_,*) bz
-!     write(iCodeInfoFileUnit_,*) vx
-!     write(iCodeInfoFileUnit_,*) ""
 
     write(iCodeInfoFileUnit_, *) "#THERMO"
     write(iCodeInfoFileUnit_, *) UseSolarHeating
@@ -418,9 +458,38 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) UseApex
     write(iCodeInfoFileUnit_, *) ""
 
-    write(iCodeInfoFileUnit_, *) "#IEModels"
+    write(iCodeInfoFileUnit_, *) "#ELECTRODYNAMICS"
     write(iCodeInfoFileUnit_, *) trim(cAuroralModel)
+    write(iCodeInfoFileUnit_, *) dTAurora
     write(iCodeInfoFileUnit_, *) trim(cPotentialModel)
+    write(iCodeInfoFileUnit_, *) dTPotential
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#B107"
+    write(iCodeInfoFileUnit_, *) UseB107
+    write(iCodeInfoFileUnit_, *) trim(cB107File)
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#IEREFERENCEALT"
+    write(iCodeInfoFileUnit_, *) IEReferenceAlt
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#AURORAMODS"
+    write(iCodeInfoFileUnit_, *) NormalizeAuroraToHP
+    write(iCodeInfoFileUnit_, *) AveEFactor
+    write(iCodeInfoFileUnit_, *) IsKappaAurora
+    write(iCodeInfoFileUnit_, *) AuroraKappa
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#HEAURORA"
+    write(iCodeInfoFileUnit_, *) HeAuroraFactor
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#AURORATYPES"
+    write(iCodeInfoFileUnit_, *) UseDiffuseAurora
+    write(iCodeInfoFileUnit_, *) UseMonoAurora
+    write(iCodeInfoFileUnit_, *) UseWaveAurora
+    write(iCodeInfoFileUnit_, *) UseIonAurora
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#AMIEFILES"
@@ -428,15 +497,42 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) trim(cAMIEFileSouth)
     write(iCodeInfoFileUnit_, *) ""
 
+    if (nAMIENorth > 0) then
+      write(iCodeInfoFileUnit_, *) "#AMIENORTH"
+      write(iCodeInfoFileUnit_, *) nAmieNorth
+      do iFile = 1, nAMIENorth
+        write(iCodeInfoFileUnit_, *) trim(cAMIEListNorth(iFile))
+      enddo
+      write(iCodeInfoFileUnit_, *) ""
+    endif
+    if (nAMIESouth > 0) then
+      write(iCodeInfoFileUnit_, *) "#AMIESOUTH"
+      write(iCodeInfoFileUnit_, *) nAmieSouth
+      do iFile = 1, nAMIESouth
+        write(iCodeInfoFileUnit_, *) trim(cAMIEListSouth(iFile))
+      enddo
+      write(iCodeInfoFileUnit_, *) ""
+    endif
+
     write(iCodeInfoFileUnit_, *) "#STATISTICALMODELSONLY"
     write(iCodeInfoFileUnit_, *) UseStatisticalModelsOnly
     write(iCodeInfoFileUnit_, *) ""
 
-    write(iCodeInfoFileUnit_, *) "#TIDES"
-    write(iCodeInfoFileUnit_, *) UseMSISOnly
-    write(iCodeInfoFileUnit_, *) UseMSISTides
-    write(iCodeInfoFileUnit_, *) UseGSWMTides
-    write(iCodeInfoFileUnit_, *) UseWACCMTides
+    write(iCodeInfoFileUnit_, *) "#TIDALMODEL"
+    write(iCodeInfoFileUnit_, *) trim(cTidalModel)
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#MSISOBC"
+    write(iCodeInfoFileUnit_, *) UseOBCExperiment
+    write(iCodeInfoFileUnit_, *) MsisOblateFactor
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#DON4SHACK"
+    write(iCodeInfoFileUnit_, *) DoN4SHack
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) '#MSIS21'
+    write(iCodeInfoFileUnit_, *) UseMsis21
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#DUSTDATA"
@@ -468,20 +564,6 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) UseGravityWave
     write(iCodeInfoFileUnit_, *) ""
 
-    write(iCodeInfoFileUnit_, *) "#AURORAMODS"
-    write(iCodeInfoFileUnit_, *) NormalizeAuroraToHP
-    write(iCodeInfoFileUnit_, *) AveEFactor
-    write(iCodeInfoFileUnit_, *) IsKappaAurora
-    write(iCodeInfoFileUnit_, *) AuroraKappa
-    write(iCodeInfoFileUnit_, *) ""
-
-    write(iCodeInfoFileUnit_, *) "#AURORATYPES"
-    write(iCodeInfoFileUnit_, *) UseDiffuseAurora
-    write(iCodeInfoFileUnit_, *) UseMonoAurora
-    write(iCodeInfoFileUnit_, *) UseWaveAurora
-    write(iCodeInfoFileUnit_, *) UseIonAurora
-    write(iCodeInfoFileUnit_, *) ""
-
     write(iCodeInfoFileUnit_, *) "#IONLIMITS"
     write(iCodeInfoFileUnit_, *) MaxVParallel
     write(iCodeInfoFileUnit_, *) MaxEField
@@ -489,8 +571,22 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) MinIonDensityAdvect
     write(iCodeInfoFileUnit_, *) ""
 
+    write(iCodeInfoFileUnit_, *) "#USEIMPROVEDIONADVECTION"
+    write(iCodeInfoFileUnit_, *) UseImprovedIonAdvection
+    write(iCodeInfoFileUnit_, *) UseNighttimeIonBCs
+    write(iCodeInfoFileUnit_, *) MinTEC
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#AUSMSOLVER"
+    write(iCodeInfoFileUnit_, *) UseAUSMSolver
+    write(iCodeInfoFileUnit_, *) ""
+
     write(iCodeInfoFileUnit_, *) "#VERTICALSOURCES"
     write(iCodeInfoFileUnit_, *) MaximumVerticalVelocity
+    write(iCodeInfoFileUnit_, *) ""
+
+    write(iCodeInfoFileUnit_, *) "#DYNAMOSOLVER"
+    write(iCodeInfoFileUnit_, *) UseGmres
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#DYNAMO"
@@ -498,6 +594,13 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) DynamoHighLatBoundary
     write(iCodeInfoFileUnit_, *) nItersMax
     write(iCodeInfoFileUnit_, *) MaxResidual
+    write(iCodeInfoFileUnit_, *) IncludeCowling
+    write(iCodeInfoFileUnit_, *) DynamoLonAverage
+    write(iCodeInfoFileUnit_, *) DynamoFracPotentialCutoff
+    write(iCodeInfoFileUnit_, *) doDynamoHemisphericMirror
+    write(iCodeInfoFileUnit_, *) doUseMagnetoPotentialBCs
+    write(iCodeInfoFileUnit_, *) doDynamoLatBlend
+    write(iCodeInfoFileUnit_, *) doDynamoSubtractEquatorialAvg
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#IONFORCING"
@@ -526,10 +629,6 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) zDipoleCenter
     write(iCodeInfoFileUnit_, *) ""
 
-    write(iCodeInfoFileUnit_, *) "#APEX"
-    write(iCodeInfoFileUnit_, *) UseApex
-    write(iCodeInfoFileUnit_, *) ""
-
     write(iCodeInfoFileUnit_, *) "#NEWSTRETCH"
     write(iCodeInfoFileUnit_, *) NewStretchedGrid
     write(iCodeInfoFileUnit_, *) ConcentrationLatitude
@@ -548,15 +647,27 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) AltMinUniform
     write(iCodeInfoFileUnit_, *) ""
 
+    write(iCodeInfoFileUnit_, *) "IncludeEclipse", IncludeEclipse
+    write(iCodeInfoFileUnit_, *) ""
+    write(iCodeInfoFileUnit_, *) "#ECLIPSE"
+    call time_real_to_int(EclipseStartTime, iTime)
+    write(iCodeInfoFileUnit_, *) iTime
+    call time_real_to_int(EclipseEndTime, iTime)
+    write(iCodeInfoFileUnit_, *) iTime
+    write(iCodeInfoFileUnit_, *) EclipseStartY
+    write(iCodeInfoFileUnit_, *) EclipseStartZ
+    write(iCodeInfoFileUnit_, *) EclipseEndY
+    write(iCodeInfoFileUnit_, *) EclipseEndZ
+    write(iCodeInfoFileUnit_, *) EclipsePeak
+    write(iCodeInfoFileUnit_, *) EclipseMaxDistance
+    write(iCodeInfoFileUnit_, *) EclipseExpAmp
+    write(iCodeInfoFileUnit_, *) EclipseExpWidth
+    write(iCodeInfoFileUnit_, *) ""
+
     !write(iCodeInfoFileUnit_,*) "#RCMR"
     !write(iCodeInfoFileUnit_,*) RCMRInType
     !write(iCodeInfoFileUnit_,*) RCMROutType
     !write(iCodeInfoFileUnit_,*) ""
-
-    write(iCodeInfoFileUnit_, *) "#ELECTRODYNAMICS"
-    write(iCodeInfoFileUnit_, *) dTPotential
-    write(iCodeInfoFileUnit_, *) dTAurora
-    write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#INPUTTIMEDELAY"
     write(iCodeInfoFileUnit_, *) TimeDelayHighLat
@@ -570,14 +681,18 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) "#EUV_DATA"
     write(iCodeInfoFileUnit_, *) UseEUVData
     write(iCodeInfoFileUnit_, *) trim(cEUVFile)
+    write(iCodeInfoFileUnit_, *) EUV_Ratio_Empirical
     write(iCodeInfoFileUnit_, *) ""
 
     write(iCodeInfoFileUnit_, *) "#RESTART"
     write(iCodeInfoFileUnit_, *) DoRestart
     write(iCodeInfoFileUnit_, *) ""
 
-    write(iCodeInfoFileUnit_, *) "UseCO2Cooling", UseCO2Cooling
-    write(iCodeInfoFileUnit_, *) "CO2ppm", CO2ppm
+    write(iCodeInfoFileUnit_, *) "#CO2FOMICHEV"
+    write(iCodeInfoFileUnit_, *) UseCO2FomichevCooling
+    write(iCodeInfoFileUnit_, *) CO2ppm
+    write(iCodeInfoFileUnit_, *) ""
+
     write(iCodeInfoFileUnit_, *) "iInputIonChemType", iInputIonChemType
     write(iCodeInfoFileUnit_, *) "iInputNeutralChemType", iInputNeutralChemType
     write(iCodeInfoFileUnit_, *) "RPTAU", RPTAU

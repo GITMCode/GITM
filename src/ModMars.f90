@@ -84,6 +84,12 @@ module ModPlanet
   real, parameter :: RBody = R_Mars
   real, parameter :: DipoleStrength = DP_Mars
 
+  real :: MagneticPoleTilt = 0.0
+  real :: MagneticPoleRotation = 0.0
+  real :: xDipoleCenter = 0.0
+  real :: yDipoleCenter = 0.0
+  real :: zDipoleCenter = 0.0
+
   real, parameter :: OMEGABody = 2.00*pi/Rotation_Period  ! rad/s
 
   real, parameter :: HoursPerDay = Rotation_Period/3600.0
@@ -133,6 +139,21 @@ module ModPlanet
   real, dimension(nAlts) :: VertTau = 1.0e9
 
   logical :: IsEarth = .false.
+
+  ! Stubs for Earth-only inputs (see ModEarth.f90), declared so the shared
+  ! code compiles. Values are the old ModInputs defaults: init_altitude and
+  ! initialize still branch on UseMSIS for every planet.
+  logical :: UseApex = .false.
+  logical :: UseIRI = .true.
+  logical :: UseMSIS = .true.
+  logical :: UseMsis21 = .false.
+  logical :: UseMSISDiurnal = .true.
+  logical :: UseMSISSemidiurnal = .true.
+  logical :: UseMSISTerdiurnal = .true.
+  real, dimension(25) :: sw_msis = 1.0
+  logical :: UseOBCExperiment = .false.
+  real :: MsisOblateFactor = 0.0
+  character(len=100) :: cFomichevFile = "none"
   logical :: IsMars = .true.
   logical :: IsTitan = .false.
   logical :: IsVenus = .false.

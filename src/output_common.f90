@@ -24,15 +24,16 @@ integer function bad_outputtype()
 
   implicit none
 
-  integer, parameter :: nValidTypes = 25
+  ! Atheer Alhothali, Jan, 2026: Change the number of output files from 25 "default" to 27
+  integer, parameter :: nValidTypes = 27
   integer :: j, iOutputType
   logical :: IsFound
 
   character(len=5) :: NameValidTypes(nValidTypes)
-
+  ! Atheer Alhothali, Jan, 2026: Add "3DMOH" and "3DMOV"
   ! Set up all possible/valid plot types:
   NameValidTypes = (/'3DALL', '3DLST', '3DNEU', '3DION', '3DTHM', '3DCHM', &
-                     '3DUSR', '3DGLO', '3DMAG', '3DHME', '2DGEL', '2DMEL', '2DUSR', &
+                     '3DUSR', '3DGLO', '3DMAG', '3DHME', '3DMOH', '3DMOV', '2DGEL', '2DMEL', '2DUSR', &
                      '2DTEC', '2DANC', '2DHME', '1DALL', '0DALL', '1DGLO', '1DTHM', '1DNEW', &
                      '1DCHM', '1DCMS', '1DUSR', '0DUSR'/)
 
@@ -188,7 +189,7 @@ subroutine output(dir, iBlock, iOutputType)
   call calc_physics(iBlock)
   call calc_rates(iBlock)
   call calc_collisions(iBlock)
-  call chapman_integrals(iBlock)
+
   call set_horizontal_bcs(iBlock)
   if (.not. Is1D) call calc_efield(iBlock)
 
@@ -309,7 +310,7 @@ subroutine output(dir, iBlock, iOutputType)
 
   case ('3DTHM')
 
-    nvars_to_write = 16 + 4
+    nvars_to_write = 22
     call output_3dthm(iBlock)
 
   case ('1DCHM')
@@ -339,12 +340,31 @@ subroutine output(dir, iBlock, iOutputType)
     nvars_to_write = 5 + 4
     call output_3dmag(iBlock)
 
+  case ('1DEMI')
+
+    nvars_to_write = 3 + nEmissions
+    call output_1demi(iBlock)
+
+  case ('3DEMI')
+
+    nvars_to_write = 3 + nEmissions
+    call output_3demi(iBlock)
+
   case ('3DHME')
 
     nvars_to_write = 27 + nSpeciesTotal + nSpecies + nIons
     ! The following if statement is to not write output if DoSaveHIMEPlot=F
     ! for iProc=0. Header files are always written by iProc=0.
     if (DoSaveHIMEPlot) call output_3dhme(iBlock)
+
+    !Atheer Alhothali, Jan, 2026: Add 3DMOMH and 3DMOMV cases
+  case ('3DMOH')
+    nvars_to_write = 17
+    call output_3dmoh(iBlock)
+
+  case ('3DMOV')
+    nvars_to_write = 3 + 3*nSpecies + 3
+    call output_3dmov(iBlock)
 
   case ('2DGEL')
 
@@ -392,7 +412,7 @@ subroutine output(dir, iBlock, iOutputType)
   case ('1DTHM')
 
     nGCs = 0
-    nvars_to_write = 14 + (nspeciestotal*2)
+    nvars_to_write = 3 + 11 + (nspeciestotal*2)
     call output_1dthm
 
   case ('1DNEW')
@@ -486,7 +506,7 @@ contains
 
     use ModElectrodynamics, only: nMagLats, nMagLons
 
-    integer :: iOff, iSpecies, iIon
+    integer :: iOff, iSpecies, iIon, iEmission
 
     write(iOutputUnit_, *) "NUMERICAL VALUES"
 
@@ -598,6 +618,42 @@ contains
       write(iOutputUnit_, "(I7,A1,a)") 9, " ", "B.F. Magnitude"
     endif
 
+!Atheer Alhothali, Jan, 2026: Add 3DMOH header
+    if (cType == "3DMOH") then
+      write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Rho (kg/m3)"
+      write(iOutputUnit_, "(I7,A1,a)") 5, " ", "Vn_east (m/s)"
+      write(iOutputUnit_, "(I7,A1,a)") 6, " ", "Vn_north (m/s)"
+      write(iOutputUnit_, "(I7,A1,a)") 7, " ", "Visc_Ve_rshear (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 8, " ", "Visc_Vn_rshear (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 9, " ", "IonDrag_east (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 10, " ", "IonDrag_north (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 11, " ", "Horiz_Adv_Ve (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 12, " ", "Horiz_Adv_Vn (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 13, " ", "PressGrad_east (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 14, " ", "PressGrad_north (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 15, " ", "Coriolis_east (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 16, " ", "Coriolis_north (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") 17, " ", "Centrifugal_north (m/s2)"
+      !write(iOutputUnit_, "(I7,A1,a)") 18, " ", "EffectiveGravity (m/s2)"
+    endif
+
+!Atheer Alhothali, Jan 2026: Add 3DMOV header (per species)
+    if (cType == "3DMOV") then
+      iOff = 3
+      do iSpecies = 1, nSpecies
+        write(iOutputUnit_, "(I7,A1,a)") iOff + 1, " ", &
+          "Vr_"//trim(cSpecies(iSpecies))//" (m/s)"
+        write(iOutputUnit_, "(I7,A1,a)") iOff + 2, " ", &
+          "IonDrag_up_"//trim(cSpecies(iSpecies))//" (m/s2)"
+        write(iOutputUnit_, "(I7,A1,a)") iOff + 3, " ", &
+          "Horiz_Adv_Vr_"//trim(cSpecies(iSpecies))//" (m/s2)"
+        iOff = iOff + 3
+      enddo
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 1, " ", "Coriolis_up (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 2, " ", "Centrif_up (m/s2)"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 3, " ", "EffectiveGravity (m/s2)"
+    endif
+
     if (cType(3:5) == "GEL") then
 
       write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Potential"
@@ -627,7 +683,7 @@ contains
       write(iOutputUnit_, "(I7,A1,a)") 8, " ", "AltIntHeatingTransfer (W/m2)"
       write(iOutputUnit_, "(I7,A1,a)") 9, " ", "AltIntEuvHeating (W/m2)"
       write(iOutputUnit_, "(I7,A1,a)") 10, " ", "AltIntPhotoElectronHeating (W/m2)"
-      write(iOutputUnit_, "(I7,A1,a)") 11, " ", "AltIntChamicalHeating (W/m2)"
+      write(iOutputUnit_, "(I7,A1,a)") 11, " ", "AltIntChemicalHeating (W/m2)"
       write(iOutputUnit_, "(I7,A1,a)") 12, " ", "AltIntRadCooling (W/m2)"
       write(iOutputUnit_, "(I7,A1,a)") 12, " ", "AltIntCO2Cooling (W/m2)"
       write(iOutputUnit_, "(I7,A1,a)") 12, " ", "AltIntNOCooling (W/m2)"
@@ -642,25 +698,32 @@ contains
 
     endif
 
-    if (cType(3:5) == "THM") then
+    if (cType(3:5) == "EMI") then
+      do iEmission = 1, nEmissions
+        write(iOutputUnit_, "(I7,A1,a,a)") 3 + iEmission, " ", &
+          "Emission ", cEmissions(iEmission)
+      enddo
+    endif
 
+    if (cType(3:5) == "THM") then
       write(iOutputUnit_, "(I7,A1,a)") 4, " ", "EUV Heating (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 5, " ", "Conduction (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 6, " ", "Molecular Conduction (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 7, " ", "Eddy Conduction (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 8, " ", "Eddy Adiabatic Conduction (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 9, " ", "Chemical Heating (K/s)"
-      write(iOutputUnit_, "(I7,A1,a)") 11, " ", "Joule Heating (K/s)"
+      write(iOutputUnit_, "(I7,A1,a)") 10, " ", "Joule Heating (K/s)"
+      write(iOutputUnit_, "(I7,A1,a)") 11, " ", "CO2 Cooling (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 12, " ", "NO Cooling (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 13, " ", "O Cooling (K/s)"
       write(iOutputUnit_, "(I7,A1,a)") 14, " ", "Total Abs EUV"
       if (cType(1:2) == "1D") then
         do iSpecies = 1, nSpeciesTotal
-          write(iOutputUnit_, "(I7,A1,a,a)") 11 + iSpecies, " ", &
+          write(iOutputUnit_, "(I7,A1,a,a)") 14 + iSpecies, " ", &
             "Production Rate ", cSpecies(iSpecies)
         enddo
         do iSpecies = 1, nSpeciesTotal
-          write(iOutputUnit_, "(I7,A1,a,a)") 11 + nSpeciesTotal + iSpecies, " ", &
+          write(iOutputUnit_, "(I7,A1,a,a)") 14 + nSpeciesTotal + iSpecies, " ", &
             "Loss Rate ", cSpecies(iSpecies)
 
         enddo
@@ -669,9 +732,10 @@ contains
         write(iOutputUnit_, "(I7,A1,a)") 16, " ", "Rho"
         write(iOutputUnit_, "(I7,A1,a)") 17, " ", "E-Field Mag"
         write(iOutputUnit_, "(I7,A1,a)") 18, " ", "Sigma Ped"
-        write(iOutputUnit_, "(I7,A1,a)") 18, " ", "Ionization Rate O_3P"
-        write(iOutputUnit_, "(I7,A1,a)") 18, " ", "Ionization Rate O2"
-        write(iOutputUnit_, "(I7,A1,a)") 18, " ", "Ionization Rate N2"
+        write(iOutputUnit_, "(I7,A1,a)") 19, " ", "Ionization Rate O_3P"
+        write(iOutputUnit_, "(I7,A1,a)") 20, " ", "Ionization Rate O2"
+        write(iOutputUnit_, "(I7,A1,a)") 21, " ", "Ionization Rate N2"
+        write(iOutputUnit_, "(I7,A1,a)") 22, " ", "Ionization Rate He"
       endif
 
     endif
@@ -873,19 +937,18 @@ contains
       iOff = iOff + 5
       write(iOutputUnit_, "(I7,A1,a)") iOff + 1, " ", "PhotoElectron Heating"
       write(iOutputUnit_, "(I7,A1,a)") iOff + 2, " ", "Joule Heating"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 3, " ", "Auroral Heating"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 4, " ", "Specific Heat"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 5, " ", "Magnetic Latitude"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 6, " ", "Magnetic Longitude"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 7, " ", "B.F. East"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 8, " ", "B.F. North"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 9, " ", "B.F. Vertical"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 10, " ", "B.F. Magnitude"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 11, " ", "Potential"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 12, " ", "PotentialY"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 13, " ", "E.F. East"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 14, " ", "E.F. North"
-      write(iOutputUnit_, "(I7,A1,a)") iOff + 15, " ", "E.F. Vertical"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 3, " ", "Specific Heat"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 4, " ", "Magnetic Latitude"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 5, " ", "Magnetic Longitude"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 6, " ", "B.F. East"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 7, " ", "B.F. North"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 8, " ", "B.F. Vertical"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 9, " ", "B.F. Magnitude"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 10, " ", "Potential"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 11, " ", "PotentialY"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 12, " ", "E.F. East"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 13, " ", "E.F. North"
+      write(iOutputUnit_, "(I7,A1,a)") iOff + 14, " ", "E.F. Vertical"
 
     endif
 
@@ -1279,6 +1342,65 @@ end subroutine output_3dneu
 !
 !----------------------------------------------------------------
 
+subroutine output_3demi(iBlock)
+
+  use ModGITM
+  use ModInputs
+
+  implicit none
+
+  integer, intent(in) :: iBlock
+  integer :: iAlt, iLat, iLon, iiAlt, iiLat, iiLon
+
+  do iAlt = -1, nAlts + 2
+    iiAlt = max(min(iAlt, nAlts), 1)
+    do iLat = -1, nLats + 2
+      iiLat = min(max(iLat, 1), nLats)
+      do iLon = -1, nLons + 2
+        iiLon = min(max(iLon, 1), nLons)
+        write(iOutputUnit_) &
+          Longitude(iLon, iBlock), &
+          Latitude(iLat, iBlock), &
+          Altitude_GB(iLon, iLat, iAlt, iBlock), &
+          Emissions(iLon, iLat, iAlt, :, iBlock)
+      enddo
+    enddo
+  enddo
+
+end subroutine output_3demi
+
+!----------------------------------------------------------------
+!
+!----------------------------------------------------------------
+
+subroutine output_1demi(iBlock)
+
+  use ModGITM
+  use ModInputs
+
+  implicit none
+
+  integer, intent(in) :: iBlock
+  integer :: iAlt, iLat, iLon, iiAlt, iiLat, iiLon
+
+  iLon = 1
+  iLat = 1
+
+  do iAlt = -1, nAlts + 2
+    iiAlt = max(min(iAlt, nAlts), 1)
+    write(iOutputUnit_) &
+      Longitude(iLon, iBlock), &
+      Latitude(iLat, iBlock), &
+      Altitude_GB(iLon, iLat, iAlt, iBlock), &
+      Emissions(iLon, iLat, iAlt, :, iBlock)
+  enddo
+
+end subroutine output_1demi
+
+!----------------------------------------------------------------
+!
+!----------------------------------------------------------------
+
 subroutine output_3dion(iBlock)
 
   use ModGITM
@@ -1353,6 +1475,7 @@ subroutine output_3dthm(iBlock)
           EddyCondAdia(iiLon, iiLat, iiAlt), &
           ChemicalHeatingRate(iiLon, iiLat, iiAlt)*TempUnit(iiLon, iiLat, iiAlt)/dt, &
           JouleHeating(iiLon, iiLat, iiAlt)*TempUnit(iiLon, iiLat, iiAlt), &
+          -CO2Cooling(iiLon, iiLat, iiAlt)*TempUnit(iiLon, iiLat, iiAlt), &
           -NOCooling(iiLon, iiLat, iiAlt)*TempUnit(iiLon, iiLat, iiAlt), &
           -OCooling(iiLon, iiLat, iiAlt)*TempUnit(iiLon, iiLat, iiAlt), &
           EuvTotal(iiLon, iiLat, iiAlt, iBlock), &
@@ -1362,7 +1485,8 @@ subroutine output_3dthm(iBlock)
           Sigma_Pedersen(iLon, iLat, iAlt), &
           AuroralIonRateS(iiLon, iiLat, iiAlt, iO_3P_, iBlock), &
           AuroralIonRateS(iiLon, iiLat, iiAlt, iO2_, iBlock), &
-          AuroralIonRateS(iiLon, iiLat, iiAlt, iN2_, iBlock)
+          AuroralIonRateS(iiLon, iiLat, iiAlt, iN2_, iBlock), &
+          AuroralIonRateS(iiLon, iiLat, iiAlt, iHe_, iBlock)
 
       enddo
     enddo
@@ -1440,20 +1564,22 @@ subroutine output_1dthm
       varsL(iSpecies) = NeutralLossesTotal(iialt, iSpecies)
     enddo
 
+    ! 3 + 10 + nSpeciesTotal * 2
     write(iOutputUnit_) &
       Longitude(1, 1), &
       Latitude(1, 1), &
       Altitude_GB(1, 1, iAlt, 1), &
-      EuvHeating(1, 1, iiAlt, 1)*dt*TempUnit(1, 1, iiAlt), &
+      EuvHeating(1, 1, iiAlt, 1)*TempUnit(1, 1, iiAlt), &
       Conduction(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
       MoleConduction(1, 1, iiAlt), &
       EddyCond(1, 1, iiAlt), &
       EddyCondAdia(1, 1, iiAlt), &
       ChemicalHeatingRate(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
-      JouleHeating(1, 1, iiAlt)*dt*TempUnit(1, 1, iiAlt), &
-      -RadCooling(1, 1, iiAlt, 1)*dt*TempUnit(1, 1, iiAlt), &
-      -OCooling(1, 1, iiAlt)*dt*TempUnit(1, 1, iiAlt), &
-      EuvTotal(1, 1, iiAlt, 1)*dt, &
+      JouleHeating(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
+      -CO2Cooling(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
+      -NOCooling(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
+      -OCooling(1, 1, iiAlt)*TempUnit(1, 1, iiAlt), &
+      EuvTotal(1, 1, iiAlt, 1), &
       varsS, varsL
 
   enddo
@@ -1766,7 +1892,13 @@ subroutine output_2dmel(iBlock)
 
   integer, intent(in) :: iBlock
   integer :: iAlt, iLat, iLon
+  real :: MelAlt
   !--------------------------------------------------------------------------
+
+  ! The magnetic grid has no altitude of its own, and its (lon, lat) indices
+  ! are not GITM's, so Altitude_GB(iLon, iLat, ...) was out of bounds here.
+  ! The grid is placed at the IE reference altitude (#IEREFERENCEALT).
+  MelAlt = AltIERef
 
   iAlt = 1
   do iLat = 1, nMagLats
@@ -1774,13 +1906,13 @@ subroutine output_2dmel(iBlock)
       write(iOutputUnit_) &
         MagLonMC(iLon, iLat)*Pi/180.0, &
         MagLatMC(iLon, iLat)*Pi/180.0, &
-        Altitude_GB(iLon, iLat, iAlt, iBlock), &
-        MagLocTimeMC(iLon, iLat)*Pi/180.0, &
+        MelAlt, &
+        MagLocTimeMC(iLon, iLat), &
         GeoLatMC(iLon, iLat), &
         GeoLonMC(iLon, iLat), &
         SigmaPedersenMC(iLon, iLat), &
         SigmaHallMC(iLon, iLat), &
-        DivJuAltMC(iLon, iLat), &
+        DivJuFieldLineMC(iLon, iLat), &
         LengthMC(iLon, iLat), &
         SigmaPPMC(iLon, iLat), &
         SigmaLLMC(iLon, iLat), &
@@ -1853,7 +1985,9 @@ subroutine output_1dall(iiLon, iiLat, iBlock, rLon, rLat, iUnit)
   integer, intent(in) :: iiLat, iiLon, iBlock, iUnit
   real, intent(in)    :: rLon, rLat
 
-  integer, parameter :: nVars = 13 + nSpeciesTotal + nSpecies + nIons + nSpecies + 5
+  integer, parameter :: nVars = 13 + nSpeciesTotal + nSpecies + nIons
+  ! this is old: + nSpecies + 5
+
   real :: Vars(nVars)
   real :: Tmp(0:nLons + 1, 0:nLats + 1)
   integer :: iAlt, iiAlt, iOff, iIon, iSpecies, iDir
@@ -2204,3 +2338,83 @@ contains
 
 end subroutine output_1dnew
 
+!--------------------------------------------------------------------------
+! Atheer Alhothali, Jan 2026: Output East and North wind momentum components
+!--------------------------------------------------------------------------
+subroutine output_3dmoh(iBlock)
+  use ModGITM
+  use ModInputs
+  use ModSources
+  implicit none
+
+  integer, intent(in) :: iBlock
+  integer :: iAlt, iLat, iLon
+  integer :: iiAlt, iiLat, iiLon
+
+  do iAlt = -1, nAlts + 2
+    iiAlt = max(min(iAlt, nAlts), 1)
+    do iLat = -1, nLats + 2
+      iiLat = max(min(iLat, nLats), 1)
+      do iLon = -1, nLons + 2
+        iiLon = max(min(iLon, nLons), 1)
+
+        write(iOutputUnit_) &
+          Longitude(iLon, iBlock), &
+          Latitude(iLat, iBlock), &
+          Altitude_GB(iLon, iLat, iAlt, iBlock), &
+          Rho(iLon, iLat, iAlt, iBlock), &
+          Velocity(iLon, iLat, iAlt, iEast_, iBlock), &
+          Velocity(iLon, iLat, iAlt, iNorth_, iBlock), &
+          Viscosity(iiLon, iiLat, iiAlt, iEast_)/Dt, &
+          Viscosity(iiLon, iiLat, iiAlt, iNorth_)/Dt, &
+          IonDrag(iiLon, iiLat, iiAlt, iEast_), &
+          IonDrag(iiLon, iiLat, iiAlt, iNorth_), &
+          HorizAdvection(iiLon, iiLat, iiAlt, 1), &
+          HorizAdvection(iiLon, iiLat, iiAlt, 2), &
+          HorizPressureGrad(iiLon, iiLat, iiAlt, 1), &
+          HorizPressureGrad(iiLon, iiLat, iiAlt, 2), &
+          HorizCoriolis(iiLon, iiLat, iiAlt, 1), &
+          HorizCoriolis(iiLon, iiLat, iiAlt, 2), &
+          Centrifugal(iiLon, iiLat, iiAlt, 2)
+      enddo
+    enddo
+  enddo
+end subroutine output_3dmoh
+!----------------------------------------------------------------------
+! Atheer Alhothali, Jan 2026: Output vertical wind momentum per species
+!----------------------------------------------------------------------
+
+subroutine output_3dmov(iBlock)
+  use ModGITM
+  use ModInputs
+  use ModSources
+  implicit none
+
+  integer, intent(in) :: iBlock
+  integer :: iAlt, iLat, iLon, iSpecies
+  integer :: iiAlt, iiLat, iiLon ! Safety indices
+
+  do iAlt = -1, nAlts + 2
+    iiAlt = max(min(iAlt, nAlts), 1)
+    do iLat = -1, nLats + 2
+      iiLat = max(min(iLat, nLats), 1)
+      do iLon = -1, nLons + 2
+        iiLon = max(min(iLon, nLons), 1)
+
+        write(iOutputUnit_) &
+          Longitude(iLon, iBlock), &
+          Latitude(iLat, iBlock), &
+          Altitude_GB(iLon, iLat, iAlt, iBlock), &
+          ( &
+          VerticalVelocity(iLon, iLat, iAlt, iSpecies, iBlock), &
+          VerticalIonDrag(iiLon, iiLat, iiAlt, iSpecies), &
+          VertAdvection(iiLon, iiLat, iiAlt, iSpecies), &
+          iSpecies=1, nSpecies &
+          ), &
+          VertCoriolis(iiLon, iiLat, iiAlt), &
+          VertCentrifugal(iiLon, iiLat, iiAlt), &
+          EffectiveGravity(iiLon, iiLat, iiAlt)
+      enddo
+    enddo
+  enddo
+end subroutine output_3dmov
