@@ -41,6 +41,10 @@ BIN_RADIAN_COORDS = ('Longitude', 'Latitude', 'GeoLon', 'GeoLat')
 # the .bin files carry them as 2-D (nLat x nLon) broadcast fields.
 NC_MAG_COORDS = ('mlon', 'mlat')
 
+# Variables in the netcdf files which should not be compared
+# .bin files contain 2+D spatial coords, nc is 1D
+NC_DIMS = ('lat', 'lon', 'time', 'z')
+
 # Import netCDF4 for reading NetCDF outputs (optional)
 try:
     import netCDF4 as nc4
@@ -135,6 +139,8 @@ def load_netcdf_outputs(directory):
     so the comparison code is format-agnostic.  Physics variables are keyed by
     their 'gitm_name' attribute (the canonical GITM name matching the binary
     format), falling back to the nc variable name for coordinate variables.
+    netcdf's dimension coordinates (time, lon, lat, z) are skipped but 2DMEL's
+    mlon/mlat are kept (NC_MAG_COORDS).
     """
     if nc4 is None:
         print("  [WARN] netCDF4 not available; cannot load NetCDF outputs.")
@@ -150,6 +156,9 @@ def load_netcdf_outputs(directory):
             data = {'vars': []}
             for vname in ds.variables:
                 v = ds.variables[vname]
+                if v.dimensions == (vname,) and vname not in NC_MAG_COORDS \
+                   and not hasattr(v, 'gitm_name'):
+                    continue
                 arr = v[:]
                 # Multi-time files: take the last timestep for comparison
                 if 'time' in v.dimensions \
