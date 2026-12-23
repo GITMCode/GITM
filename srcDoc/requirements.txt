@@ -3,4 +3,4 @@ mkdocs-material
 mkdocs-mermaid2-plugin
 markdown-captions
 markdown-del-ins
-pymdown-extensions
+pymdown-extensions<11
