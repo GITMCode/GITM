@@ -11,3 +11,8 @@ $OS eq "Darwin" and $Compiler eq "nagfor"
 	${COMPILE.f90} ${Cflag0} read_NGDC_Indices_new.f90
 	${COMPILE.f90} ${Cflag0} read_NOAAHPI_Indices_new.f90
 	${COMPILE.f90} ${Cflag0} read_f107.f90
+
+# ifx <2023-ish at -O3 never finishes advance_horizontal.f90 (with 9x9 blocks, fewer is OK)
+# Its loop unroller blows up. Unroll factors up to 8 compile fine
+$Compiler =~ /^ifx/
+	${COMPILE.f90} ${Cflag3} -unroll8 advance_horizontal.f90
