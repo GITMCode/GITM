@@ -40,6 +40,8 @@ def remap_variable_names(varsIn):
         'V!Dn!N(up,NO)': 'Vv_NO (m/s)',
         'V!Dn!N(up,He)': 'Vv_He (m/s)',
         '[O_4SP_!U+!N]': '[O+] (/m3)',
+        '[O_4SP_+]': '[O+] (/m3)',  # name used before the O(4S)+ rename
+        '[O(4S)+]': '[O+] (/m3)',
         '[NO!U+!N]': '[NO+] (/m3)',
         '[O!D2!U+!N]': '[O2+] (/m3)',
         '[N!D2!U+!N]': '[N2+] (/m3)',
@@ -349,8 +351,11 @@ def read_gitm_one_file(file_to_read, vars_to_read=-1):
     data["nVars"]=unpack(endChar+'l',f.read(recLen))[0]
     (oldLen, recLen)=unpack(endChar+'2l',f.read(8))
 
+    # Accept a bare int (the default -1) as well as a list. -1 means all.
+    if np.isscalar(vars_to_read):
+        vars_to_read = [vars_to_read]
     if (vars_to_read[0] == -1):
-        vars_to_read = np.arange[nVars]
+        vars_to_read = np.arange(data["nVars"])
 
     # Collect variable names.
     for i in range(data["nVars"]):

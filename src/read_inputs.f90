@@ -31,6 +31,10 @@ subroutine read_inputs(cFile)
 
       read(iInputUnit_, '(a)', iostat=iError) line
 
+      ! A failed (EOF) read leaves stale text in line. Blank it so a parser
+      ! peeking ahead for optional flags does not read it as input.
+      if (iError /= 0) line = ""
+
       if (nInputLines > nInputMaxLines) &
         call stop_gitm("Too many lines of input in read_inputs")
 

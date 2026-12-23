@@ -8,6 +8,7 @@ subroutine add_sources
   use ModSources
   use ModInputs
   use ModUserGITM
+  use ModOutputProducers, only: add_usr_output
 
   implicit none
 
@@ -71,11 +72,15 @@ subroutine add_sources
     call report("done with temperature (add_sources)", 5)
 
     !-------------------------------------------
-    ! This is an example of a user output:
+    ! This is an example of a user output!
+    ! 'Joule Heating' is pre-registered in init_usr_output_registry() (user.f90).
+    ! add_usr_output() stores it into that slot by name.
+    ! JouleHeating is a rate of change of the normalized temperature, so it
+    ! takes TempUnit to make it K/s (as 3DTHM's 'Joule Heating Rate' does).
     !-------------------------------------------
 
-    UserData3D(:, :, :, 1, iBlock) = 0.0
-    UserData3D(1:nLons, 1:nLats, 1:nAlts, 1, iBlock) = JouleHeating
+    call add_usr_output(JouleHeating*TempUnit(1:nLons, 1:nLats, 1:nAlts), &
+                        'Joule Heating', 'K/s', iBlock=iBlock)
 
     !-------------------------------------------------------------------------
     ! Neutral Velocity Source Terms

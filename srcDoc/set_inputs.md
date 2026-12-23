@@ -153,15 +153,24 @@ The DtRestart variable sets the time in between writing full restart
 files to the UA/restartOUT directory. This sets the output files. The most common
 type is 3DALL, which outputs all primary state variables. 
 
-Other types include : 3DALL, 3DNEU, 3DION, 3DTHM,
-3DCHM, 3DUSR, 3DGLO, 2DGEL, 2DMEL, 2DUSR, 1DALL, 1DGLO, 1DTHM, 1DNEW,
-1DCHM, 1DCMS, 1DUSR. DtPlot sets the frequency of output
+Other types include : 3DALL, 3DNEU, 3DION, 3DTHM, 3DCHM, 3DLST, 3DGLO,
+3DMAG, 3DMOH, 3DMOV, 3DEMI, 3DHME, 3DUSR, 2DGEL, 2DMEL, 2DTEC, 2DANC, 2DHME,
+2DUSR, 1DALL, 1DGLO, 1DTHM, 1DNEW, 1DCHM, 1DEMI, 1DUSR, 0DALL, 0DUSR. DtPlot sets
+the frequency of output
 
     #SAVEPLOT
     DtRestart     (real, seconds)
     nOutputTypes  (integer)
-    Outputtype    (string, 3D, 2D, ION, NEUTRAL, ...)
+    Outputtype    (string; 5-character type code, e.g. 3DALL, matched exactly)
     DtPlot        (real, seconds)
+
+!!! warning "`3DGLO` and `1DGLO` stop the run"
+    Both are valid type codes. GLOW itself runs when `#GLOW` is on
+    (`get_glow.f90` fills `vEmissionRate`), but neither output type is
+    wired to it: their fills put placeholder zeros, which would look like
+    real measurements. GITM therefore halts if either appears in
+    `#SAVEPLOT`. Remove the type to continue, or point the fills at
+    `vEmissionRate`.
 
 ### PLOTTIMECHANGE
 
@@ -211,9 +220,9 @@ be named 1DALL_GITM_yyyy-mm-ddThh-mm-ss.bin
 See [this page](common_inputs.md#satellite-section) for more details.
 
     #SATELLITES
-    nSats           (integer - max = ', nMaxSats, ')
+    nSats           (integer - max = 115)
     SatFile1        (string)
-    SatOutputtype1  (string, 0DUSR or 1DUSR or other)
+    SatOutputtype1  (string, 0DUSR or 1DUSR; anything else gives 1DALL)
     DtPlot1         (real, seconds)
     etc...
 
@@ -226,6 +235,77 @@ files. It only works for satellite files now.
 
     #APPENDFILES
     DoAppendFiles    (logical)
+
+### OUTPUTBACKEND
+
+Selects the I/O backend used to write output files. Three backends are available:
+
+- `legacy`: per-block binary files (default; backwards-compatible with all existing tools)
+- `mpiio`: single shared binary file written collectively via MPI-IO
+- `netcdf`: single self-describing NetCDF file per output type per timestep (requires PnetCDF)
+
+    #OUTPUTBACKEND
+    BackendName    (string: legacy | mpiio | netcdf)
+
+If this block is absent, the `legacy` backend is used. See the
+[Output Backends](outputs/output_backends.md) page for a full description and
+build requirements.
+
+### NETCDFOPTIONS
+
+Options for the `netcdf` backend. The block itself is optional; when present,
+`netCDFAppendMethod` is required and `netCDFFileName` is optional.
+
+`netCDFAppendMethod` sets how often files are created:
+
+- `none` (default): one file per output type per outputDt, like the other
+  backends (e.g. `3DALL_t021221_235000.nc`).
+- `single`: all outputDt in one file per output type (e.g. `3DALL.nc`). Such a
+  file can reach hundreds of GB, but some find that easier to manage than many
+  small files.
+- `daily`: a blend of the two, a new file per day per output type
+  (e.g. `3DALL_2002-12-21.nc`).
+
+`single` and `daily` enable multi-time mode: data variables gain an unlimited
+time dimension (the first axis in numpy/xarray order), making files directly
+usable with xarray and other time-series tools.
+
+`netCDFFileName`, when given, is a run name inserted into every netcdf
+filename (e.g. `3DALL_storm1.nc`), letting several runs share one directory.
+An unnamed `single`/`daily` run continues the previous leg's file when it is
+restarted. Restarted runs with a name write one file per leg (a
+`restart_yymmdd_hhmmss` stamp is appended), and named `single`/`daily` runs
+refuse to overwrite an existing target file and stop. See
+[Output Backends](outputs/output_backends.md) for details.
+
+Has no effect when `#OUTPUTBACKEND` is `legacy` or `mpiio`.
+
+    #NETCDFOPTIONS
+    netCDFAppendMethod    (string: single | daily | none)
+    netCDFFileName        (string, optional run name)
+
+
+### DIRECTORIES
+
+This tells GITM where to write output files to, including the log, all outputs and `run_information.txt`.
+Without this block GITM uses the directories that `make rundir` creates.
+
+    #DIRECTORIES
+    outputDir      (string [UA/data])
+    logDir         (string [UA/data])
+    restartOutDir  (string [UA/restartOUT])
+    restartInDir   (string [UA/restartIN])
+
+- `outputDir` gets the output files, the satellite files and `output_schema.csv`.
+- `logDir` gets the log file and `run_information.txt`.
+- `restartOutDir` is where restart files are written, and `restartInDir` is where a restart reads them from.
+
+All four lines are needed. The paths are relative to the run directory (or absolute), and cannot contain spaces.
+GITM does not create the directories: it stops at startup if it cannot write to `outputDir`, `logDir` or `restartOutDir`.
+
+`post_process.py` reads this block from `UAM.in`, so it finds the output and log files wherever they are.
+A run coupled through the SWMF should leave the directories alone: the SWMF interface writes to `UA/data` and `UA/restartOUT` regardless.
+
 
 ## Drivers
 

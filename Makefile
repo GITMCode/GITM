@@ -118,8 +118,7 @@ rundir:
 			mkdir -p restartOUT data  DataIn; \
 			ln -s restartOUT restartIN; \
 			ln -s ${UADIR}/srcPython/post_process.py .; \
-			ln -s ${UADIR}/srcData/* DataIn; rm -f DataIn/CVS; \
-			ln -s ${UADIR}/data/* DataIn;    rm -f DataIn/CVS; \
+			ln -s ${UADIR}/srcData/* DataIn/; rm -f DataIn/CVS; \
 			ln -s ${EIEDIR}/data/ext extIE; \
 	# For legacy postprocessor. If user has already run make POST, take those files:
 	cd ${RUNDIR} ; \

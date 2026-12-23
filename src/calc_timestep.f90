@@ -78,6 +78,8 @@ subroutine calc_timestep_horizontal
 
   Dt = min(Dt, DtHorizontal)
 
+  call land_dt_on_output_times
+
 end subroutine calc_timestep_horizontal
 
 !==========================================================================
@@ -154,5 +156,47 @@ subroutine calc_timestep_vertical
     call stop_gitm("Stopping in calc_timestep_vertical")
   endif
 
+  call land_dt_on_output_times
+
 end subroutine calc_timestep_vertical
+
+!==========================================================================
+! Shorten Dt so that the run lands on the next output time (#SAVEPLOT, any
+! type) or on EndTime, instead of writing on the first step past it.
+!
+! When the step would end within TimeTolerance before the target, Dt is
+! stretched to reach it. When it would end more than halfway there, the
+! rest is split into two equal steps, so no tiny last step is left over.
+! Dt only changes by the same amount on every processor (all inputs are
+! global), so no reduction is needed. Called at the end of both timestep
+! routines; calling it twice gives the same Dt.
+!==========================================================================
+
+subroutine land_dt_on_output_times
+
+  use ModGITM, only: Dt
+  use ModInputs, only: DtPlot, nOutputTypes
+  use ModTime, only: tSimulation, EndTime, StartTime, TimeTolerance
+  implicit none
+
+  real :: tTarget, DtToTarget
+  integer :: iOutput
+
+  tTarget = EndTime - StartTime
+  do iOutput = 1, nOutputTypes
+    if (DtPlot(iOutput) > 0.0) &
+      tTarget = min(tTarget, DtPlot(iOutput)* &
+                    (floor((tSimulation + TimeTolerance)/DtPlot(iOutput)) + 1))
+  enddo
+
+  DtToTarget = tTarget - tSimulation
+  if (DtToTarget <= 0.0) return
+
+  if (Dt >= DtToTarget - TimeTolerance) then
+    Dt = DtToTarget
+  else if (Dt > 0.5*DtToTarget) then
+    Dt = 0.5*DtToTarget
+  endif
+
+end subroutine land_dt_on_output_times
 
