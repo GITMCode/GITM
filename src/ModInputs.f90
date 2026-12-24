@@ -62,7 +62,7 @@ module ModInputs
   real :: Weimer26EdgeB = 34.0
   real :: Weimer26EdgeV = 750.0
   ! How the potential grows past that edge (hillsiscoe, ridley or none):
-  character(len=iCharLen_) :: cWeimer26AmpLaw = "hillsiscoe"
+  character(len=iCharLen_) :: cWeimer26AmpLaw = "ridley"
 
   character(len=iCharLen_) :: cPotentialModel = "zero"
 
