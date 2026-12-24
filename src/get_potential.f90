@@ -9,7 +9,7 @@ subroutine init_get_potential
   use ModIE
   use ModErrors
   use ModElectrodynamics, only: IEModel_
-  use ModIndices, only: nIndices_V, imf_bz_, imf_by_
+  use ModIndices, only: nIndices_V, imf_by_
   use ModSolarWindMean, only: IMFBufferTime
 
   implicit none
@@ -52,8 +52,8 @@ subroutine init_get_potential
 
   ! Weimer26 is driven by trailing means of IMF (set_ie_indices)
   if (IEModel_%iEfield_ == iWeimer26_) then
-    if ((IsFramework) .and. (nIndices_V(imf_bz_) < 1)) &
-      call stop_gitm("The weimer26 potential model requires IMF data")
+    if (IsFramework) &
+      call stop_gitm("The weimer26 potential model cannot be used in SWMF-coupled runs")
     call IEModel_%weimer26_settings(Weimer26EdgeB, Weimer26EdgeV, cWeimer26AmpLaw)
     ! The IMF file is read once from set_inputs(), keeping IMFBufferTime of
     ! values before the start time. The first window must fit inside that
