@@ -751,7 +751,7 @@ subroutine set_inputs
           write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
           write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
           write(*, *) 'EdgeV       (real, km/s, > 0 [750.0], cap on |V|)'
-          write(*, *) 'AmpLaw      [hillsiscoe], ridley, or none (potential growth past the edge)'
+          write(*, *) 'AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)'
           IsDone = .true.
         endif
 

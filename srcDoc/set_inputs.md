@@ -283,7 +283,7 @@ the command is left out. See [the electrodynamics page](internals/electrodynamic
                 the time the drivers are sampled)
     EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)
     EdgeV       (real, km/s, > 0 [750.0], cap on |V|)
-    AmpLaw      [hillsiscoe], ridley, or none (potential growth past the edge)
+    AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)
 
 ### IEREFERENCEALT
 

@@ -158,7 +158,7 @@ Below the limits it is Weimer05 driven by trailing means; the differences are:
   |V|, n and |B|^2 instead of instantaneous values (`AvgWindow` and `Delay` in
   [`#WEIMER26`](../set_inputs.md#weimer26)). At model time t the window is
   (t + TimeDelayHighLat − Delay − AvgWindow, t + TimeDelayHighLat − Delay].
-- **Unclipped Inputs** GITM's usual clipping of By, Bz, V and n is not applied. 
+- **Unclipped Inputs** GITM's usual clipping of By, Bz, V and n is not applied.
   Weimer26 handles this internally.
 - **The edge** Weimer05 runs at the edge of its data: (By, Bz) scaled as a vector to
   at most 34 nT (`EdgeB`, clock angle kept), V capped at 750 km/s (`EdgeV`), and
@@ -171,10 +171,10 @@ Below the limits it is Weimer05 driven by trailing means; the differences are:
   D_c is where the two
   slopes match (about 3–16 nPa with the default edges).
 - **The amplitude** Past the edge the potential is Weimer05 at the edge times a
-  ratio, set by `AmpLaw`: `hillsiscoe` (the default) is Hill–Siscoe with the solar
-  wind electric field held at the edge, so only the pressure grows;
-  `ridley` is the Ridley (2005) reconnection term, actual over edge inputs, so B and
-  V keep growing; `none` keeps Weimer05 at the edge.
+  ratio, set by `AmpLaw`: `ridley` (the default) is the Ridley (2005) reconnection
+  term, actual over edge inputs, so B and V keep growing; `hillsiscoe` is
+  Hill–Siscoe with the solar wind electric field held at the edge, so only the
+  pressure grows; `none` keeps Weimer05 at the edge.
 
 Weimer26 cannot be used in SWMF-coupled runs.
 With OVATION aurora, OVATION gets the same unclipped means.
