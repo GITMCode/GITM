@@ -83,6 +83,7 @@ module ModOutputContainer
     ! declared after this type: an interface importing OutputContainer cannot
     ! precede it, and gfortran resolves the forward reference within one spec part.
     procedure(fill_iface), pointer, nopass :: fill => null()
+    procedure(schema_iface), pointer, nopass :: define_schema => null()
   contains
     procedure :: define_var
     procedure :: prepare
@@ -110,6 +111,11 @@ module ModOutputContainer
       type(OutputContainer), intent(inout) :: c
       integer, intent(in) :: iBlock
     end subroutine fill_iface
+
+    subroutine schema_iface(c)
+      import :: OutputContainer
+      type(OutputContainer), intent(inout) :: c
+    end subroutine schema_iface
   end interface
 
 contains

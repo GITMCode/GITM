@@ -35,20 +35,12 @@ module ModOutputProducers
 
   implicit none
 
+  ! One container per output type, in the order register_output_types adds them.
+  ! They are reused for the whole run.
   type(OutputContainer), allocatable, target :: containers(:)
+  integer :: nContainers = 0
 
-  ! Canonical type list: the single source for container identity and order.
-  ! Container i holds type cContainerTypes(i); get_container_idx and
-  ! is_known_output_type derive from this array (no container state involved,
-  ! so both are safe before init, as bad_outputtype calls them at input parse time),
-  ! and assert_types_fully_wired verifies every container landed in its slot.
-  character(len=5), parameter :: cContainerTypes(28) = [ &
-                                 '2DMEL', '2DTEC', '2DGEL', '3DNEU', '3DALL', '3DION', '3DTHM', '3DCHM', &
-                                 '3DLST', '3DGLO', '3DMAG', '3DHME', '3DMOH', '3DMOV', '3DEMI', '2DANC', '2DHME', &
-                                 '1DALL', '0DALL', '1DGLO', '1DTHM', '1DCHM', '1DNEW', '1DEMI', &
-                                 '3DUSR', '2DUSR', '1DUSR', '0DUSR']
-  integer, parameter :: nContainers = size(cContainerTypes)
-
+  logical :: types_registered = .false.
   logical :: containers_initialized = .false.
 
   ! Chemical-heating reactions, in ChemicalHeatingSpecies order: the variable
@@ -130,7 +122,77 @@ module ModOutputProducers
 contains
 
   ! ---------------------------------------------------------------------------
-  ! is_known_output_type: return .true. if cType is a registered output code.
+  ! register_output_types: the list of output types, one line each.
+  !
+  ! To add a type, write its fill and add a line here.  Pass a define_schema
+  ! routine too if running the fill at startup would not define its variables on
+  ! every rank (see init_output_containers).
+  ! output_schema.csv lists the types in this order.
+  !
+  ! This runs while UAM.in is being read, so that #SAVEPLOT can be checked.  Most
+  ! model arrays are not allocated yet, so only names and routines are stored.
+  ! ---------------------------------------------------------------------------
+  subroutine register_output_types()
+    if (types_registered) return
+    types_registered = .true.
+
+    call add_type('2DMEL', fill_2dmel, define_schema_2dmel)
+    call add_type('2DTEC', fill_2dtec)
+    call add_type('2DGEL', fill_2dgel)
+    call add_type('3DNEU', fill_3dneu)
+    call add_type('3DALL', fill_3dall)
+    call add_type('3DION', fill_3dion)
+    call add_type('3DTHM', fill_3dthm)
+    call add_type('3DCHM', fill_3dchm)
+    call add_type('3DLST', fill_3dlst)
+    call add_type('3DGLO', fill_3dglo)
+    call add_type('3DMAG', fill_3dmag)
+    call add_type('3DHME', fill_3dhme, define_schema_3dhme)
+    call add_type('3DMOH', fill_3dmoh)
+    call add_type('3DMOV', fill_3dmov)
+    call add_type('3DEMI', fill_3demi)
+    call add_type('2DANC', fill_2danc)
+    call add_type('2DHME', fill_2dhme, define_schema_2dhme)
+    call add_type('1DALL', fill_1dall)
+    call add_type('0DALL', fill_0dall)
+    call add_type('1DGLO', fill_1dglo, define_schema_1dglo)
+    call add_type('1DTHM', fill_1dthm, define_schema_1dthm)
+    call add_type('1DCHM', fill_1dchm, define_schema_1dchm)
+    call add_type('1DNEW', fill_1dnew)
+    call add_type('1DEMI', fill_1demi, define_schema_1demi)
+    call add_type('3DUSR', fill_3dusr, define_schema_3dusr)
+    call add_type('2DUSR', fill_2dusr, define_schema_2dusr)
+    call add_type('1DUSR', fill_1dusr, define_schema_1dusr)
+    call add_type('0DUSR', fill_0dusr, define_schema_0dusr)
+  end subroutine register_output_types
+
+  ! ---------------------------------------------------------------------------
+  ! add_type: append a container for one output type.
+  ! ---------------------------------------------------------------------------
+  subroutine add_type(cType, fill, define_schema)
+    character(len=5), intent(in) :: cType
+    procedure(fill_iface) :: fill
+    procedure(schema_iface), optional :: define_schema
+    type(OutputContainer), allocatable :: grown(:)
+    integer :: i
+
+    do i = 1, nContainers
+      if (containers(i)%cType == cType) &
+        call stop_gitm('output type registered twice in register_output_types: '//cType)
+    enddo
+
+    allocate(grown(nContainers + 1))
+    if (nContainers > 0) grown(1:nContainers) = containers
+    call move_alloc(grown, containers)
+    nContainers = nContainers + 1
+
+    containers(nContainers)%cType = cType
+    containers(nContainers)%fill => fill
+    if (present(define_schema)) containers(nContainers)%define_schema => define_schema
+  end subroutine add_type
+
+  ! ---------------------------------------------------------------------------
+  ! is_known_output_type: return .true. if cType is a registered output type.
   ! ---------------------------------------------------------------------------
   logical function is_known_output_type(cType)
     character(len=5), intent(in) :: cType
@@ -139,19 +201,33 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! get_container_idx: return the containers(:) index for cType, or -1.
-  ! Position in cContainerTypes; no container state required (safe before init).
   ! ---------------------------------------------------------------------------
   integer function get_container_idx(cType)
     character(len=5), intent(in) :: cType
     integer :: i
+
+    call register_output_types()
     do i = 1, nContainers
-      if (cType == cContainerTypes(i)) then
+      if (cType == containers(i)%cType) then
         get_container_idx = i
         return
       endif
     enddo
     get_container_idx = -1
   end function get_container_idx
+
+  ! ---------------------------------------------------------------------------
+  ! print_output_types: list the type codes, for the #SAVEPLOT help.
+  ! ---------------------------------------------------------------------------
+  subroutine print_output_types()
+    integer, parameter :: nPerLine = 8
+    integer :: i, j
+
+    call register_output_types()
+    do i = 1, nContainers, nPerLine
+      write(*, '(3x,8(a,1x))') (containers(j)%cType, j=i, min(i + nPerLine - 1, nContainers))
+    enddo
+  end subroutine print_output_types
 
   ! ---------------------------------------------------------------------------
   ! register_usr_var: add one user-defined variable to the appropriate USR list.
@@ -380,112 +456,24 @@ contains
   subroutine init_output_containers()
     integer :: i
     if (containers_initialized) return
-    allocate(containers(nContainers))
+    call register_output_types()
 
-    ! ---- Unconverted types: schemas declared explicitly -------------------
-    call define_schema_2dmel(containers(get_container_idx('2DMEL')))
-    call define_schema_3dhme(containers(get_container_idx('3DHME')))
-    call define_schema_2dhme(containers(get_container_idx('2DHME')))
-    call define_schema_1dglo(containers(get_container_idx('1DGLO')))
-    call define_schema_1dthm(containers(get_container_idx('1DTHM')))
-    call define_schema_1dchm(containers(get_container_idx('1DCHM')))
-    call define_schema_1demi(containers(get_container_idx('1DEMI')))
-    call define_schema_3dusr(containers(get_container_idx('3DUSR')))
-    call define_schema_2dusr(containers(get_container_idx('2DUSR')))
-    call define_schema_1dusr(containers(get_container_idx('1DUSR')))
-    call define_schema_0dusr(containers(get_container_idx('0DUSR')))
-
-    ! ---- Fill registration: one line per type -----------------------------
-    ! Adding a type = write fill_<type> + one line here (+ registry rows for
-    ! fixed names). The dispatch in output_common runs whatever is registered.
-    call set_fill('3DALL', fill_3dall)
-    call set_fill('2DANC', fill_2danc)
-    call set_fill('3DNEU', fill_3dneu)
-    call set_fill('3DION', fill_3dion)
-    call set_fill('3DMAG', fill_3dmag)
-    call set_fill('2DTEC', fill_2dtec)
-    call set_fill('2DGEL', fill_2dgel)
-    call set_fill('3DTHM', fill_3dthm)
-    call set_fill('3DCHM', fill_3dchm)
-    call set_fill('3DMOH', fill_3dmoh)
-    call set_fill('3DMOV', fill_3dmov)
-    call set_fill('3DEMI', fill_3demi)
-    call set_fill('3DLST', fill_3dlst)
-    call set_fill('3DGLO', fill_3dglo)
-    call set_fill('2DMEL', fill_2dmel)
-    call set_fill('3DHME', fill_3dhme)
-    call set_fill('2DHME', fill_2dhme)
-    call set_fill('1DGLO', fill_1dglo)
-    call set_fill('1DTHM', fill_1dthm)
-    call set_fill('1DCHM', fill_1dchm)
-    call set_fill('1DEMI', fill_1demi)
-    call set_fill('3DUSR', fill_3dusr)
-    call set_fill('2DUSR', fill_2dusr)
-    ! Probe fills read the iProbe*/rProbe* module state (set by the driver
-    ! before dispatch) instead of taking interpolation arguments.
-    call set_fill('1DALL', fill_1dall)
-    call set_fill('0DALL', fill_0dall)
-    call set_fill('1DNEW', fill_1dnew)
-    call set_fill('1DUSR', fill_1dusr)
-    call set_fill('0DUSR', fill_0dusr)
-
-    ! Set before priming: the flag's job is idempotency, and priming runs real
-    ! fill code, so it must not be able to re-enter this routine.
+    ! Set before priming, so a fill cannot start this routine a second time.
     containers_initialized = .true.
 
-    ! ---- One-shot types: the schema is the fill routine ----------------
-    ! Any container still without a schema is a converted type: run its fill
-    ! once against block 1 purely for its define-on-first-touch side effect
-    ! (the data it stores is garbage that the first real fill overwrites),
-    ! then finish_priming locks the schema. Unconverted types were populated
-    ! above (nVars > 0), so the loop never primes their fills.  That keeps the
-    ! lazily-allocated mag-grid types out.
     do i = 1, nContainers
-      if (containers(i)%nVars == 0 .and. associated(containers(i)%fill)) then
+      if (associated(containers(i)%define_schema)) then
+        call containers(i)%define_schema(containers(i))
+      else
         call containers(i)%fill(containers(i), 1)
         call finish_priming(containers(i))
       endif
+      if (containers(i)%nVars == 0) &
+        call stop_gitm('output type has no variables: '//containers(i)%cType)
     enddo
 
-    call assert_types_fully_wired()
     call write_output_schema()
   end subroutine init_output_containers
-
-  ! ---------------------------------------------------------------------------
-  ! set_fill: register a type's fill routine on its container.
-  ! ---------------------------------------------------------------------------
-  subroutine set_fill(cType, f)
-    character(len=*), intent(in) :: cType
-    procedure(fill_iface) :: f
-    containers(get_container_idx(cType))%fill => f
-  end subroutine set_fill
-
-  ! ---------------------------------------------------------------------------
-  ! assert_types_fully_wired: init-time self-check over containers(:).
-  ! Catches the silent add-a-type mistakes at startup instead of at analysis
-  ! time: a slot whose define/prime call was forgotten (no cType or empty
-  ! schema), a cType missing from the lookup lists, or an index/cType mismatch.
-  ! ---------------------------------------------------------------------------
-  subroutine assert_types_fully_wired()
-    integer :: i
-    do i = 1, nContainers
-      if (len_trim(containers(i)%cType) == 0) &
-        call stop_gitm('output container slot has no cType'// &
-                       ' (forgot its define/prime call in init_output_containers?)')
-      if (get_container_idx(containers(i)%cType) /= i) &
-        call stop_gitm('output container index/cType mismatch: '// &
-                       trim(containers(i)%cType))
-      if (.not. is_known_output_type(containers(i)%cType)) &
-        call stop_gitm('output type missing from is_known_output_type: '// &
-                       trim(containers(i)%cType))
-      if (containers(i)%nVars == 0) &
-        call stop_gitm('output container has an empty schema'// &
-                       ' (forgot define/prime?): '//trim(containers(i)%cType))
-      if (.not. associated(containers(i)%fill)) &
-        call stop_gitm('output container has no fill registered'// &
-                       ' (forgot its set_fill line?): '//trim(containers(i)%cType))
-    enddo
-  end subroutine assert_types_fully_wired
 
   ! ---------------------------------------------------------------------------
   ! write_output_schema: list every output type's variables in
@@ -580,7 +568,6 @@ contains
     use ModElectrodynamics, only: nMagLats, nMagLons
     type(OutputContainer), intent(inout) :: c
 
-    c%cType = '2DMEL'
     ! gridKind drives both participation (prepare: only iProc==0 writes) and
     ! file layout (mpiio_write_container: MAG_2D writes at offset 0, not
     ! striped by global block index). Changing the participation rule for
@@ -748,7 +735,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
 
-    c%cType = '2DTEC'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
@@ -782,7 +768,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
 
-    c%cType = '2DGEL'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
@@ -821,7 +806,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    c%cType = '3DNEU'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -864,10 +848,7 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    ! Set before prepare(): it reads gridKind, and output_common reads gridKind
-    ! and nGhostCells before it ever calls this routine (priming establishes
-    ! them for that first read).
-    c%cType = '3DALL'
+    ! Set these before prepare(), which reads gridKind.
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -903,8 +884,7 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! fill_3dion: 3DION, one-shot.
-  ! 2-ghosted like 3DALL, including Collisions, MLatitude, MLongitude, B0,
-  ! EField, Potential, IonPressureGradient: the whole array is the slice.
+  ! Includes ghost cells, like 3DALL, so whole arrays are passed.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dion(c, iBlock)
     use ModGITM
@@ -914,7 +894,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    c%cType = '3DION'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -957,11 +936,9 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3demi: 3DEMI, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), mixed ghosting: Longitude/Latitude/
-  ! Altitude_GB are 2-ghost and sliced to the interior; Emissions is ghost-less
-  ! (nLons,nLats,nAlts,nEmissions,nBlocks) and passes whole.  One variable per
-  ! emission, named 'Emission <cEmissions(i)>'.  Units are deliberately empty
-  ! (as for the 3DGLO rows).  Loop to nEmissions, not size(cEmissions), which is
+  ! Writes interior cells only.  Emissions has no ghost cells and is passed whole.
+  ! There is one variable per emission, named 'Emission <cEmissions(i)>', with
+  ! no units (like 3DGLO).  Loop to nEmissions and not size(cEmissions), which is
   ! dimensioned nSpeciesTotal.
   ! ---------------------------------------------------------------------------
   subroutine fill_3demi(c, iBlock)
@@ -971,7 +948,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    c%cType = '3DEMI'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -990,12 +966,9 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3dthm: 3DTHM, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), mixed ghosting: Longitude/Latitude/
-  ! Altitude_GB/Rho/TempUnit/EField/Sigma_Pedersen are 2-ghost and sliced to
-  ! the interior; Conduction/MoleConduction carry ghosts only in altitude
-  ! (sliced to 1:nAlts); cp is per-dimension (whole lon/lat, sliced altitude);
-  ! EuvHeating/EuvTotal/AuroralIonRateS/JouleHeating/ChemicalHeatingRate/
-  ! CO2Cooling/NOCooling/OCooling are ghost-less and pass whole.
+  ! Writes interior cells only, from arrays that differ in their ghost cells.
+  ! Conduction and MoleConduction have them only in altitude.  The heating and
+  ! cooling rates have none and are passed whole.  The rest are sliced.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dthm(c, iBlock)
     use ModGITM
@@ -1005,7 +978,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
 
-    c%cType = '3DTHM'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -1060,7 +1032,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    c%cType = '3DCHM'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -1106,7 +1077,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: i
 
-    c%cType = '3DLST'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -1169,7 +1139,6 @@ contains
       call stop_gitm('3DGLO writes placeholder zeros, not emission data. '// &
                      'Remove 3DGLO from #SAVEPLOT.')
 
-    c%cType = '3DGLO'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -1197,7 +1166,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
 
-    c%cType = '3DMAG'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 2
 
@@ -1225,7 +1193,6 @@ contains
     integer :: nGC
     integer :: i
 
-    c%cType = '3DHME'
     c%gridKind = GRID_HIME
     c%nGhostCells = 0
     nGC = c%nGhostCells
@@ -1445,7 +1412,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer, intent(in) :: iBlock
 
-    c%cType = '3DMOH'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -1486,7 +1452,6 @@ contains
     integer, intent(in) :: iBlock
     integer :: iSpecies
 
-    c%cType = '3DMOV'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -1540,7 +1505,6 @@ contains
     real :: lt_buf(nLons, nLats)  ! model kind, to match the put_field dummy
     integer :: iLat
 
-    c%cType = '2DANC'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
@@ -1586,7 +1550,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: nGC
 
-    c%cType = '2DHME'
     c%gridKind = GRID_HIME
     c%nGhostCells = 0
     nGC = c%nGhostCells
@@ -1662,7 +1625,6 @@ contains
     iiLon = iProbeLon; iiLat = iProbeLat
     rLon = rProbeLon; rLat = rProbeLat
 
-    c%cType = '1DALL'
     c%gridKind = GRID_GEO_2D
 
     call c%prepare(iBlock)
@@ -1770,7 +1732,6 @@ contains
     iiLon = iProbeLon; iiLat = iProbeLat; iiAlt = iProbeAlt
     rLon = rProbeLon; rLat = rProbeLat; rAlt = rProbeAlt
 
-    c%cType = '0DALL'
     c%gridKind = GRID_GEO_2D
 
     call c%prepare(iBlock)
@@ -1854,7 +1815,6 @@ contains
     use ModGITM, only: nAlts
     type(OutputContainer), intent(inout) :: c
 
-    c%cType = '1DGLO'
     c%gridKind = GRID_MAG_2D
 
     call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
@@ -1910,7 +1870,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '1DEMI'
     c%gridKind = GRID_MAG_2D
 
     call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
@@ -1963,7 +1922,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '1DTHM'
     c%gridKind = GRID_MAG_2D
 
     call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
@@ -2099,7 +2057,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '1DCHM'
     c%gridKind = GRID_MAG_2D
 
     call c%define_var('Longitude', units='rad', shape3=[nAlts, 1, 1], is_axis=.true.)
@@ -2201,7 +2158,6 @@ contains
     iiLon = iProbeLon; iiLat = iProbeLat
     rLon = rProbeLon; rLat = rProbeLat
 
-    c%cType = '1DNEW'
     c%gridKind = GRID_GEO_2D
 
     call c%prepare(iBlock)
@@ -2315,7 +2271,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '3DUSR'
     c%gridKind = GRID_GEO_3D
     c%nGhostCells = 0
 
@@ -2357,7 +2312,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '2DUSR'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
@@ -2399,7 +2353,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '1DUSR'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
@@ -2455,7 +2408,6 @@ contains
     type(OutputContainer), intent(inout) :: c
     integer :: i
 
-    c%cType = '0DUSR'
     c%gridKind = GRID_GEO_2D
     c%nGhostCells = 0
 
