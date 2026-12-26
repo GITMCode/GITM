@@ -3,26 +3,27 @@
 !
 ! ModOutputContainer.f90
 !
-! Containerized outputs for GITM.  Backends consume the container; both APIs
-! below leave it in the same state, so no backend can tell which built it.
+! Holds one output type: its variables (name, units, shape) and their data.  The
+! backends (legacy, mpiio, netcdf) read everything they write from here.
+! There are two ways to build one, and the backends cannot tell them apart.
 !
-! ONE-SHOT (put_field/put_axis) is preferred: a single fill_<type> both defines
-!   and fills.  The first put of a name defines the variable (shape = size(arr)
-!   verbatim, metadata from ModOutputVarRegistry); later puts must match.  A
-!   priming pass (init_output_containers runs each fill once, then locks the
-!   schema) makes the schema complete before open_file, where netcdf issues
-!   collective nfmpi_def_var for the whole file.
-!   The caller owns the slice: put stores what it is handed, with no
-!   ghost-cell or grid-kind inference (3DALL puts 2-ghost full blocks; 2DANC
-!   puts 0-ghost interior slices plus one altitude level of a 3-D array).
-!   nGhostCells is metadata (what the netcdf backend strips), decoupled from
-!   the stored slice.
+! ONE-SHOT (put_field/put_axis), used by most types.  A single fill_<type> both
+!   defines and fills the variables.  The first put of a name defines it, with
+!   the shape of the array it is given and the units and long name from
+!   ModOutputVarRegistry.  Later puts must match.  init_output_containers runs
+!   each fill once and then locks the list, so that netcdf knows every variable
+!   when it creates the file.
+!   put stores exactly the slice it is given: 3DALL passes whole arrays with
+!   their ghost cells, 2DANC passes interior slices.  nGhostCells tells the
+!   netcdf backend how many cells to strip, and does not change what is stored.
 !
-! EXPLICIT TWO-PHASE (define_var once per open on all ranks, then prepare +
-!   put on participating ranks): for magnetic grids (2DMEL), HME/HIME regionals,
-!   the rank-0 probes 1DGLO/1DTHM/1DCHM/1DEMI, and USR.  USR is permanent by design:
-!   users put from anywhere, so a put-derived schema would be empty at the
-!   first output; registration is its schema.
+! EXPLICIT (define_var, then prepare + put), for types where running the fill
+!   at startup would not define the variables on every rank: the magnetic grid
+!   (2DMEL), the regional HME types, the rank-0 probes (1DGLO, 1DTHM, 1DCHM,
+!   1DEMI) and USR.  A define_schema_<type> routine lists the variables on all
+!   ranks, and the fill puts data on the ranks that write. USR variables can be
+!   put from anywhere in the code, so they are registered by name
+!   (register_usr_var) and the list comes from that.
 !
 ! Container precision = kind(1.0), tracking compile-time `real`, matching
 ! mpiio's MPI_REAL convention.
@@ -70,18 +71,17 @@ module ModOutputContainer
     ! Once primed, a put of an unknown name is a hard error: a per-rank or
     ! per-timestep schema change would desync the collective def_var.
     logical                     :: schema_locked = .false.
-    ! Drives the per-fill wipe and put-count guards. Off for unconverted types;
-    ! USR in particular needs its values to persist between puts.
+    ! Turns on zeroing the data before each fill, and counting the puts. Off for
+    ! types with a define_schema routine; USR values must persist between puts.
     logical                     :: is_one_shot = .false.
-    ! Puts since the last prepare(); -1 when no one-shot fill is active. The
-    ! sentinel lets finish_fill run from one place after the dispatch chain.
+    ! Puts since the last prepare(), or -1 if we are not counting them (types
+    ! with a define_schema routine, and ranks that do not write).
     integer                     :: nPuts = -1
     ! Per-type ghost cell width (per side); 0 = interior-only. Set to 2 to keep
     ! GITM's ghosts in legacy/mpiio; netcdf strips them for GEO_* gridKinds.
     integer                     :: nGhostCells = 0
-    ! Per-type fill routine, registered in init_output_containers. fill_iface is
-    ! declared after this type: an interface importing OutputContainer cannot
-    ! precede it, and gfortran resolves the forward reference within one spec part.
+    ! Set by add_type in ModOutputProducers. define_schema stays null for
+    ! one-shot types. The interfaces are declared below because they need this type.
     procedure(fill_iface), pointer, nopass :: fill => null()
     procedure(schema_iface), pointer, nopass :: define_schema => null()
   contains
@@ -195,15 +195,10 @@ contains
   ! ---------------------------------------------------------------------------
   ! ensure_var: resolve name to a variable index, defining it on first touch.
   !
-  ! First touch: append the variable, taking its shape verbatim from the caller
-  ! and its metadata from the registry (units=/longName= override it, which is
-  ! how the computed species/ion names carry metadata a static table cannot).
-  ! Later touches: return the existing index after checking the shape still
-  ! matches; a fill whose slice changes size mid-run would silently corrupt
-  ! every subsequent file.
-  !
-  ! Leaves exactly the state define_var would, so backends cannot distinguish
-  ! the two paths.
+  ! The first time, add the variable with the shape of the caller's array.  Units
+  ! and long name come from the registry unless the caller passes them, as it
+  ! must for names built in a loop over species.  After that, return the existing
+  ! index, and stop if the shape has changed since that would corrupt the file.
   ! ---------------------------------------------------------------------------
   subroutine ensure_var(this, name, shape3, is_axis, idx, units, longName)
     class(OutputContainer), intent(inout) :: this
@@ -237,7 +232,7 @@ contains
     ! ---- first touch: define ----
     if (this%schema_locked) &
       call stop_gitm('ModOutputContainer: put of unknown variable "'//trim(name)//'" in type '// &
-                     trim(this%cType)//' after the schema was primed.  A converted fill_<type> must '// &
+                     trim(this%cType)//' after the schema was primed.  A fill_<type> must '// &
                      'put the same variables on every rank and every timestep; no conditional puts.')
 
     if (this%nVars >= MaxContainerVars) &
@@ -281,14 +276,11 @@ contains
   ! ---------------------------------------------------------------------------
   ! finish_fill: assert a one-shot fill put every variable exactly once.
   !
-  ! Without it, a fill that stops putting some name keeps shipping zeros (from
-  ! prepare's wipe) under that name. It also catches a double put and a fill
-  ! that puts nothing.
+  ! Otherwise a variable that a fill forgets to put would be written as zeros.
+  ! This also catches a variable that is put twice.
   !
-  ! Called from one place (output_common, after the fill/write dispatch), so
-  ! reset() has already cleared this_rank_writes and participation is read
-  ! from the nPuts sentinel (armed in prepare) rather than re-tested here.
-  ! Explicit-schema types and non-writing ranks sit at -1 and are skipped.
+  ! output() calls this after the write, when reset() has already cleared
+  ! this_rank_writes, so nPuts is what tells us whether this rank ran a fill.
   ! ---------------------------------------------------------------------------
   subroutine finish_fill(this)
     class(OutputContainer), intent(inout) :: this
@@ -304,8 +296,7 @@ contains
       call stop_gitm(trim(errmsg))
     endif
 
-    ! Disarm so a finish_fill reached without an intervening prepare() cannot
-    ! pass on this fill's stale count.
+    ! Stop counting until the next prepare().
     this%nPuts = -1
   end subroutine finish_fill
 
@@ -329,10 +320,9 @@ contains
   ! ---------------------------------------------------------------------------
   ! put_field_1d/2d/3d: define-on-first-touch + store, verbatim.
   !
-  ! The dummy is default real (the model's kind), not output_kind: taking model
-  ! reals lets the r8 -> output_kind conversion happen in the same assignment
-  ! that stores, so there is one copy and call sites need no
-  ! real(..., output_kind) wrapper (which would itself materialize a temp).
+  ! arr is the model's default real, and is converted to output_kind as it is
+  ! stored.  Callers should not convert it themselves, which would make an extra
+  ! copy.
   ! ---------------------------------------------------------------------------
   subroutine put_field_1d(this, name, arr, units, longName)
     class(OutputContainer), intent(inout) :: this
@@ -396,11 +386,9 @@ contains
       this%this_rank_writes = .true.
     end select
 
-    ! One-shot fill about to run on this rank: arm the put counter and wipe the
-    ! data, so what lands in the file depends only on this fill's puts and never
-    ! on a previous block or timestep. Explicit-schema types and non-writing ranks
-    ! keep nPuts = -1 and are left alone: USR in particular relies on
-    ! last-known values persisting between puts.
+    ! For a one-shot type, start counting puts and zero the data so nothing is
+    ! left over from the last block or time step.  Other types are left alone:
+    ! USR variables keep their last value until they are put again.
     if (this%is_one_shot .and. this%this_rank_writes) then
       this%nPuts = 0
       do i = 1, this%nVars

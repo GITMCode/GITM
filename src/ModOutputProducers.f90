@@ -3,17 +3,16 @@
 !
 ! ModOutputProducers.f90
 !
-! Container-based output producers.  Every output type has a
-!   fill_<type>(c, iBlock)   put data into the container each timestep
-! Most types are one-shot: the fill also defines the schema (the first put of a
-! name defines the variable), and init_output_containers primes it once at init.
-! Eleven types instead declare their schema explicitly in
-!   define_schema_<type>(c)  register variable names/units/shapes once
-! (3DHME, 2DHME, 2DMEL, 1DGLO, 1DTHM, 1DCHM, 1DEMI and the four USR types). Their fills
-! then only put data.  See the header of ModOutputContainer.f90 for both patterns.
+! The output types, and the routines that fill them.  Every type has a
+!   fill_<type>(c, iBlock)   puts the data into the container at each output
+! and one add_type line in register_output_types.
 !
-! The module-level containers(:) array is allocated once in
-! init_output_containers and reused for the whole run.
+! For most types ("one-shot") the fill also defines the variables: the first put
+! of a name adds it, and init_output_containers runs each fill once to get the
+! full list before any file is opened.  Where that would not work on every rank
+! (2DMEL, 2DHME, 3DHME, 1DGLO, 1DTHM, 1DCHM, 1DEMI and the four USR types) there is also a
+!   define_schema_<type>(c)  lists the variable names, units and shapes
+! and the fill only puts data.  See the top of ModOutputContainer.f90.
 !
 ! Ghost cells (per-type):
 !   c%nGhostCells is metadata for the netcdf backend (it strips that many ghost
@@ -438,20 +437,20 @@ contains
   end subroutine add_usr_output_1d
 
   ! ---------------------------------------------------------------------------
-  ! init_output_containers: allocate and populate every container's schema.
-  ! Idempotent. Both output_common and netcdf_open_file call it.
+  ! init_output_containers: build the variable list of every output type.
+  ! Only the first call does anything.  output_common and
+  ! netcdf_open_file both call it.
   !
-  ! Explicit-schema types (2DMEL, 3DHME/2DHME, the 1DGLO/1DTHM/1DCHM/1DEMI
-  ! probes and the four USR types) declare their schema via define_schema_<type>.
-  ! The rest are one-shot: priming calls fill_<type>(c, 1) once so the first put
-  ! of each name defines it, then locks the schema. The schema is then complete
-  ! before open_file, where netcdf defines every variable collectively.
+  ! A type with a define_schema routine gets its variables from that.  For the
+  ! others we run the fill once on block 1 ("priming"), which defines each
+  ! variable, and then lock the list.  The values from this pass are discarded.
+  ! It has to happen before a file is opened, because netcdf defines all of its
+  ! variables at that point.
   !
-  ! Priming runs at the first output, after the model is initialized, and runs
-  ! every one-shot fill whether or not the type was requested. So a one-shot
-  ! fill may only touch arrays that are allocated by then, which is why the
-  ! lazily-allocated mag-grid types are not one-shot. The primed values are
-  ! discarded.
+  ! Priming happens at the first output, once the model is initialized, and
+  ! covers every type whether or not it was requested.  A type needs a
+  ! define_schema routine if its fill only puts data on some ranks, or reads
+  ! arrays that may not be allocated yet (the magnetic grid, for example).
   ! ---------------------------------------------------------------------------
   subroutine init_output_containers()
     integer :: i
@@ -486,10 +485,9 @@ contains
   ! srcPython/generate_output_docs.py, and run_all_tests.sh fails when the
   ! copy in srcDoc/outputs/ no longer matches what the code writes.
   !
-  ! A failed open only warns: the file describes the outputs, it is not one.
-  ! A run whose only outputs are satellite files may not write it at all,
-  ! because output() then reaches init_output_containers only on the rank
-  ! that holds the satellite.
+  ! If the file cannot be opened we print a warning and carry on, since no output
+  ! depends on it.  A run that only writes satellite files may not produce it,
+  ! because then only the rank holding the satellite gets here.
   ! ---------------------------------------------------------------------------
   subroutine write_output_schema()
     use ModGITM, only: iProc
@@ -525,9 +523,8 @@ contains
     close(iUnit)
   end subroutine write_output_schema
 
-  ! Quote one CSV field.  Variable names carry commas ('Vn (up,O2)'), so every
-  ! field must be quoted. Double quotes in names become single, which
-  ! keeps the row valid without an escaping rule.
+  ! Quote one CSV field, since variable names can contain commas ('Vn (up,O2)').
+  ! Double quotes inside the name become single quotes.
   function csv_field(s) result(q)
     character(len=*), intent(in) :: s
     character(len=len_trim(s) + 2) :: q
@@ -540,12 +537,10 @@ contains
   end function csv_field
 
   ! ---------------------------------------------------------------------------
-  ! finish_priming: close out a converted type's priming pass.
+  ! finish_priming: lock the variable list after a one-shot type is primed.
   !
-  ! Clears the participation flag that the priming fill's prepare() set (the
-  ! real per-block fills set it again), then locks the schema so any later put
-  ! of a name the priming pass did not establish aborts instead of quietly
-  ! adding a variable on some ranks or some timesteps.
+  ! From here on, putting a name that was not defined during priming stops the
+  ! run.  Otherwise a variable could appear on only some ranks or time steps.
   ! ---------------------------------------------------------------------------
   subroutine finish_priming(c)
     type(OutputContainer), intent(inout) :: c
@@ -724,10 +719,8 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_2dtec: 2DTEC, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), like 2DANC. Longitude/Latitude/
-  ! Altitude_GB/VTEC are ghosted (-1:nLons+2, ...) and sliced to the interior;
-  ! Sza is (nLons, nLats, nBlocksMax) with no ghosts, so the block slice already
-  ! is the interior.
+  ! Writes interior cells only.  Sza has no ghost cells, so its block is passed
+  ! whole; the other arrays do and are sliced.
   ! ---------------------------------------------------------------------------
   subroutine fill_2dtec(c, iBlock)
     use ModGITM
@@ -754,13 +747,9 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_2dgel: 2DGEL, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0). Unlike 2DTEC, every array here is
-  ! ghosted (-1:nLons+2, -1:nLats+2, ...): Potential/PedersenConductance/
-  ! HallConductance carry a block dim, the precipitation and field-line arrays
-  ! do not; every put still slices to the interior explicitly.
-  ! ModGITM/ModElectrodynamics 2D arrays (ElectronAverageEnergyDiffuse etc.)
-  ! are block-local: no iBlock index, hold the current block's data at call
-  ! time.
+  ! Writes interior cells only.  Every array here has ghost cells and is sliced.
+  ! The precipitation and field-line arrays have no block index: they hold
+  ! whichever block was calculated last, which is the current one here.
   ! ---------------------------------------------------------------------------
   subroutine fill_2dgel(c, iBlock)
     use ModGITM
@@ -797,7 +786,7 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! fill_3dneu: 3DNEU, one-shot.
-  ! 2-ghosted like 3DALL: the whole array is the slice.
+  ! Includes ghost cells, like 3DALL, so whole arrays are passed.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dneu(c, iBlock)
     use ModGITM
@@ -833,13 +822,10 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3dall: 3DALL, one-shot.
   !
-  ! Priming (init_output_containers) defines every variable as a side effect of
-  ! the first put; later calls just refill, so schema and data can't disagree.
-  ! This is the canonical 2-ghost 3D type: every array is declared with exactly
-  ! the ghosts written (-1:nLons+2, -1:nLats+2, -1:nAlts+2), so the whole array
-  ! is the slice and is passed plainly. nGhostCells records that width;
-  ! legacy/mpiio write it as-is, netcdf strips that many cells per side. Types
-  ! that write an interior subset (e.g. 2DANC) slice explicitly instead.
+  ! Every array here is declared with the two ghost cells that get written
+  ! (-1:nLons+2, -1:nLats+2, -1:nAlts+2), so whole arrays are passed.  legacy and
+  ! mpiio write the ghost cells; netcdf strips nGhostCells from each side.
+  ! Types that only write the interior (e.g. 2DANC) slice their arrays instead.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dall(c, iBlock)
     use ModGITM
@@ -1019,10 +1005,8 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3dchm: 3DCHM, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), mixed ghosting: Longitude/Latitude/
-  ! Altitude_GB/Rho/TempUnit are 2-ghost and sliced to the interior; cp is
-  ! per-dimension (whole lon/lat, sliced altitude); ChemicalHeatingSpecies and
-  ! ChemicalHeatingRate are ghost-less and pass whole.
+  ! Writes interior cells only.  ChemicalHeatingSpecies and ChemicalHeatingRate
+  ! have no ghost cells and are passed whole; cp has them only in altitude.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dchm(c, iBlock)
     use ModGITM
@@ -1056,16 +1040,13 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! fill_3dlst: 3DLST, one-shot.
-  ! 2-ghosted like 3DALL: the whole array is the slice.
+  ! Includes ghost cells, like 3DALL, so whole arrays are passed.
   !
-  ! Puts are gated by the i*OutputList flags (set per planet in
-  ! set_planet_defaults, not read from UAM.in), which are uniform across
-  ! ranks and time-invariant, so priming sees the same conditions as every fill.
-  ! That keeps the conditional puts safe; a rank- or time-dependent
-  ! condition would desync the schema. All list flags default .true.
-  ! Invariant: the flags are set once (input parse / init_planet) before
-  ! the first output and never written again. Anything that mutates them
-  ! mid-run, or moves priming earlier, breaks the locked schema and aborts.
+  ! The i*OutputList flags choose which species are written.  They are set per
+  ! planet in set_planet_defaults (not read from UAM.in) and all default to .true.
+  ! Skipping a put is only allowed here because the flags are the same on every
+  ! rank and do not change after startup.  If one changed mid-run, the variables
+  ! would no longer match the primed list and GITM would stop.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dlst(c, iBlock)
     use ModGITM
@@ -1114,7 +1095,7 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! fill_3dglo: 3DGLO, one-shot.
-  ! 2-ghosted like 3DALL: the whole array is the slice.
+  ! Includes ghost cells, like 3DALL, so whole arrays are passed.
   !
   ! The three emission/photoelectron fields are placeholders (not yet computed);
   ! zero_buf is a default-real scratch buffer at the full 2-ghost extent. Their
@@ -1159,7 +1140,7 @@ contains
 
   ! ---------------------------------------------------------------------------
   ! fill_3dmag: 3DMAG, one-shot.
-  ! 2-ghosted like 3DALL: the whole array is the slice.
+  ! Includes ghost cells, like 3DALL, so whole arrays are passed.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dmag(c, iBlock)
     use ModGITM
@@ -1400,11 +1381,9 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3dmoh: 3DMOH, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), mixed ghosting: Longitude/Latitude/
-  ! Altitude_GB/Rho/Velocity are 2-ghost and sliced to the interior; Viscosity
-  ! carries ghosts only in altitude (sliced to 1:nAlts); IonDrag/
-  ! HorizAdvection/HorizPressureGrad/HorizCoriolis/Centrifugal are ghost-less
-  ! and pass whole.
+  ! Writes interior cells only.  Viscosity has ghost cells only in altitude.  The
+  ! ion drag, advection, pressure gradient, Coriolis and centrifugal terms have
+  ! none and are passed whole.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dmoh(c, iBlock)
     use ModGITM
@@ -1440,10 +1419,8 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_3dmov: 3DMOV, one-shot.
   !
-  ! Interior-writing (nGhostCells = 0), mixed ghosting: Longitude/Latitude/
-  ! Altitude_GB/VerticalVelocity are 2-ghost and sliced to the interior;
-  ! VerticalIonDrag/VertAdvection/VertCoriolis/VertCentrifugal/
-  ! EffectiveGravity are ghost-less and pass whole.
+  ! Writes interior cells only.  The ion drag, advection, Coriolis, centrifugal
+  ! and gravity terms have no ghost cells and are passed whole.
   ! ---------------------------------------------------------------------------
   subroutine fill_3dmov(c, iBlock)
     use ModGITM
@@ -1480,20 +1457,15 @@ contains
   ! ---------------------------------------------------------------------------
   ! fill_2danc: 2DANC, one-shot.
   !
-  ! The arrays feeding this one container disagree about ghost cells:
-  !   * VTEC, Altitude_GB, Longitude, Latitude, LocalTime are ghosted
-  !     (-1:nLons+2, ...) and must be sliced down to the interior here;
-  !   * Sza and the ModSources *2d arrays are declared (nLons, nLats): they
-  !     have no ghosts, so the whole array already is the interior;
-  !   * lt_buf is synthesized at interior size;
-  !   * Altitude is a single altitude level of a 3-D array.
-  ! No container-level "strip N ghosts" rule can describe that set, so the
-  ! caller owns the slice.
+  ! The arrays used here do not all have ghost cells:
+  !   * VTEC, Altitude_GB, Longitude, Latitude and LocalTime do
+  !     (-1:nLons+2, ...), so they are sliced to the interior;
+  !   * Sza and the ModSources *2d arrays are (nLons, nLats) and are passed whole;
+  !   * lt_buf is built at interior size;
+  !   * Altitude is one level of a 3-D array.
   !
-  ! Don't reintroduce a 1-nGC:nLons+nGC idiom here: it is only correct
-  ! at nGC=0, and raising it would send Sza and JouleHeating2d out of bounds
-  ! while VTEC kept working.  Explicit slices keep the difference visible at
-  ! each call site.
+  ! Write the slices out as 1:nLons, not 1-nGC:nLons+nGC.  With nGC > 0 the latter
+  ! would read Sza and JouleHeating2d out of bounds.
   ! ---------------------------------------------------------------------------
   subroutine fill_2danc(c, iBlock)
     use ModGITM
@@ -1836,9 +1808,8 @@ contains
     integer :: iAlt
 
     ! Never wired to vEmissionRate, like 3DGLO.  The puts below are placeholder zeros.
-    ! No schema_locked guard is needed here: 1DGLO declares its schema through
-    ! define_schema_1dglo, so its nVars is already non-zero at init and
-    ! init_output_containers never primes this fill.
+    ! Unlike 3DGLO, this can stop unconditionally: 1DGLO has a define_schema
+    ! routine, so its fill is never run at startup.
     call stop_gitm('1DGLO writes placeholder zeros, not emission data. '// &
                    'Remove 1DGLO from #SAVEPLOT.')
 

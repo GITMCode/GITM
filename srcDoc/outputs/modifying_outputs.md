@@ -9,10 +9,10 @@ recompile:
 | Add a variable without changing any existing file's format | A **USR** output (`3DUSR`, `2DUSR`, `1DUSR`, `0DUSR`) | Register the name once, plus a one-line `add_usr_output` call (0D assigns `UserData1D` instead; see below) |
 | Create a whole new output file | A **new output type** | One fill routine plus one registration line |
 
-USR outputs are the low-friction path for personal diagnostics: they leave
-the standard types' file formats (and everyone else's analysis scripts)
-untouched. Adding to an existing type is just as easy, but it changes that
-type's variable list for every user of the file.
+USR outputs are the easiest choice for personal diagnostics, because they leave
+the standard types' file formats (and everyone else's analysis scripts) alone.
+Adding to an existing type is just as easy, but it changes that type's variable
+list for every user of the file.
 
 [TOC]
 
@@ -22,13 +22,12 @@ GITM's output system is built around **containers** (`src/ModOutputContainer.f90
 one per output type, holding the variable schema (names, units, shapes), the
 data, and a pointer to the type's `fill_<type>` routine.
 For most types the schema is derived from the fill itself.
-On initialization, each `put_field` defines its variable and schema ("one-shot").
-The exceptions are the HME (regional), magnetic-grid (different block layout) and USR (not all variables are known at init) types.
-They declare their schema explicitly in a `define_schema_<type>` routine (the authoritative list is the `define_schema_*` calls in `init_output_containers`).
+GITM runs each fill once at startup, and each `put_field` defines its variable ("one-shot").
+The exceptions are the HME (regional), magnetic-grid, USR, and some 1D types, which list their variables in a separate `define_schema_<type>` routine (see [Types with explicit schemas](#types-with-explicit-schemas)).
 The `ModOutputContainer.f90` header describes both patterns, if you need more information.
 
-The backends then consume the container directly, so headers, NetCDF metadata, and on-disk layout all come from one schema and cannot drift from the data.
-This prevents any of the backends (`legacy`, `mpiio`, `netcdf`) writing a specific output type or variable differently than the rest.
+The backends then consume the container directly, so the headers, NetCDF metadata, and file layout all come from one schema.
+This keeps the `legacy`, `mpiio`, and `netcdf` backends from describing the same variable differently.
 
 The recipes below need no more than this. [Under the hood](#under-the-hood) has the details.
 
@@ -51,7 +50,7 @@ The recipes below need no more than this. [Under the hood](#under-the-hood) has 
       variables. See [Containers](#containers).
     - `1DCMS` was removed, and type codes are matched exactly (5
       characters), not by substring. An old `UAM.in` requesting `1DCMS`
-      or a truncated code stops at input parsing with `bad output type`.
+      or a truncated code stops at input parsing with `Unknown output type`.
 
 ---
 
@@ -98,7 +97,7 @@ the satellite's interpolation point, so a 0D variable only needs the
 
 You can also assign the shared `UserData*D` arrays directly (slot number =
 registration order), but nothing checks the slot, and a mismatch silently
-swaps output columns. `add_usr_output` avoids that trap by matching on name.
+swaps output columns. `add_usr_output` matches on name, so it is safer.
 `nUserOutputs` in `src/ModUser.f90` (default 100) caps how many variables
 each USR dimensionality can hold; raise it and recompile if you hit it.
 
@@ -127,7 +126,7 @@ See [set_inputs](../set_inputs.md) for the full `#SAVEPLOT` syntax.
 
 ## Modify an existing output type
 
-The best-case scenario: one line of code plus one metadata row.
+This takes one line of code and one row of metadata.
 
 1. In the type's `fill_<type>` routine (`src/ModOutputProducers.f90`), add a
    `put_field` call where the variable belongs in the output order:
@@ -162,10 +161,9 @@ The best-case scenario: one line of code plus one metadata row.
    VarMeta('My Variable', 'units', 'One-line description')]
    ```
 
-A `put_field` of a name with no registry row and no inline `units=` is a hard
-`stop_gitm`: units cannot be guessed. Every variable must be put exactly once
-per fill, unconditionally (see [Containers](#containers) under
-[Under the hood](#under-the-hood) for why).
+GITM stops if a name has neither a registry row nor an inline `units=`. Every
+variable must be put exactly once per fill, unconditionally (see
+[Containers](#containers) under [Under the hood](#under-the-hood) for why).
 
 For the types that declare schemas with `define_schema_<type>` instead of
 priming (see [below](#types-with-explicit-schemas)), also add a matching
@@ -173,10 +171,9 @@ priming (see [below](#types-with-explicit-schemas)), also add a matching
 
 ### Changing an existing name or units
 
-Renaming is safe to attempt: change the registry row and the put site
-together, and if you miss one, the run stops at startup. Priming runs every
-registered fill at init, so a put-site name with no metadata is caught on
-the very next run, not months later on the one run that outputs that type.
+Change the registry row and the `put_field` call together. If you miss one,
+the next run stops at its first output, even if it does not request that
+type, because every one-shot fill is run once to set up the schemas.
 
 Two things to check anyway:
 
@@ -194,22 +191,21 @@ Two things to check anyway:
 
 ## Create a new output type
 
-Use this only when you want a new file type, not just more columns in a USR
-file. You write **one fill routine** in `src/ModOutputProducers.f90` and register it.
-The schema is derived from the fill itself. **No need to modify the output backends:**
-every backend reads the container directly for the data. (File headers and
-file opens do check the type code in a few places: `2DMEL`, `1DNEW`, and the
-`1D`/`0D` prefixes in the header writers in `ModOutputBackend.f90` and
-`ModOutputMPIIO.f90`, and `2DMEL`/`HME` in the file open in `output_common.f90`.
-A new magnetic-grid or regional type would get a wrong `BLOCKS` header or file
-open until those checks are extended.)
+Use this when you want a new kind of file, not just more columns in a USR file.
+You write one fill routine in `src/ModOutputProducers.f90` and register it. The
+output backends usually need no changes, since they read the data from the
+container. (File headers and file opens do check the type code in a few places:
+`2DMEL`, `1DNEW`, and the `1D`/`0D` prefixes in the header writers in
+`ModOutputBackend.f90` and `ModOutputMPIIO.f90`, and `2DMEL`/`HME` in the file
+open in `output_common.f90`. A new magnetic-grid or regional type would get a
+wrong `BLOCKS` header or file open until those checks are extended.)
 
 The example below adds a 3D geographic type called `3DMYT`.
 
 ### 1. Write the fill
 
-Set the type identity, `prepare`, then `put_field`/`put_axis` each variable in
-output order. Fixed names get their units/long_name from
+Set the grid kind and ghost cells, call `prepare`, then `put_field`/`put_axis`
+each variable in output order. Fixed names get their units/long_name from
 `src/ModOutputVarRegistry.f90` rows; computed names pass `units=` inline:
 
 ```fortran
@@ -218,7 +214,6 @@ subroutine fill_3dmyt(c, iBlock)
   type(OutputContainer), intent(inout) :: c
   integer, intent(in) :: iBlock
 
-  c%cType = '3DMYT'
   c%gridKind = GRID_GEO_3D     ! geographic, all ranks write
   c%nGhostCells = 2            ! 2 = include ghost cells, 0 = interior only
 
@@ -234,53 +229,53 @@ subroutine fill_3dmyt(c, iBlock)
 end subroutine fill_3dmyt
 ```
 
-The first execution of the fill (a "priming" pass at init) defines each
-variable and locks the schema, so a bad put stops the first test run instead
-of writing a malformed file. The rules are under [Containers](#containers).
+GITM runs the fill once before the first output ("priming") to define each
+variable, then locks the schema. The rules for what a fill may do are under
+[Containers](#containers).
 
 ### 2. Register the type
 
-In `src/ModOutputProducers.f90`, add `'3DMYT'` to the `cContainerTypes`
-array **and bump its declared size** (`cContainerTypes(28)` becomes `(29)`).
-The constructor's length must match the declaration or the build fails
-with a shape mismatch. Then add one line in `init_output_containers`:
+Add one line to `register_output_types` in `src/ModOutputProducers.f90`:
 
 ```fortran
-call set_fill('3DMYT', fill_3dmyt)
+call add_type('3DMYT', fill_3dmyt)
 ```
 
-Type codes are exactly 5 characters and are matched exactly against
-`#SAVEPLOT` entries. With the count bumped, that's the whole wiring: the
-lookup functions and the dispatch in `output_common.f90` are data-driven,
-and `assert_types_fully_wired` stops the run at init if anything else is
-missing.
+Type codes are exactly 5 characters, and `#SAVEPLOT` entries must match them
+exactly. The order of these lines only affects the order of the types in
+`output_schema.csv` and in the `#SAVEPLOT` help.
 
 ### 3. Enable the new type and rebuild
 
 Add `3DMYT` to a `#SAVEPLOT` block in `UAM.in` and `make`. All three backends
 pick up the new type automatically, and so does `pGITM.py` when it
-post-processes `legacy` or `mpiio` output. Nothing else changes in
-the code, but do add the new code to the `#SAVEPLOT` type list in
-[set_inputs](../set_inputs.md) (and to the `#SAVEPLOT` help text in
-`src/set_inputs.f90`), and [update the documentation](#update-the-documentation).
+post-processes `legacy` or `mpiio` output. Nothing else changes in the code, but
+do add the new code to the `#SAVEPLOT` type list in
+[set_inputs](../set_inputs.md) and [update the
+documentation](#update-the-documentation).
 
 If the new type is a `1D*`/`0D*` probe type, the netcdf backend will refuse it
 (see [Output backends](output_backends.md) for what each backend supports).
 
 ### Types with explicit schemas
 
-A few types cannot be primed at init: magnetic-grid types read lazily
-allocated arrays, USR schemas depend on runtime registration, and the
-rank-0 probe types share the magnetic-grid participation rule. The
-authoritative list is the set of `define_schema_*` calls in
-`init_output_containers` (currently 3DHME, 2DHME, 1DGLO, 1DTHM, 1DCHM, 1DEMI,
-2DMEL, and the four USR types). Those keep
-the older two-routine pattern: a `define_schema_<type>` (called in
-`init_output_containers`) declaring every variable with `define_var`, and a
-fill using the plain `put` API against the declared schema. Only use this
-pattern when priming is impossible. `define_schema_2dmel` is a worked
-example, and [Under the hood](#under-the-hood) lists `define_var`'s
-arguments.
+Priming only works if the fill can define its variables on every rank at the
+first output. Some types can't do that:
+
+- 2DMEL reads magnetic-grid arrays that may not be allocated yet.
+- 2DHME, 3DHME, 1DGLO, 1DTHM, 1DCHM, and 1DEMI only put data on some of the ranks.
+- The four USR types get their variables from `register_usr_var`.
+
+These have a second routine, `define_schema_<type>`, which declares every
+variable with `define_var`. Their fills store data with `put` instead of
+`put_field`. Pass both routines when you register the type:
+
+```fortran
+call add_type('2DMEL', fill_2dmel, define_schema_2dmel)
+```
+
+Use `define_schema_2dmel` as an example. The arguments of `define_var` are
+listed under [Under the hood](#under-the-hood).
 
 ---
 
@@ -322,19 +317,20 @@ way it is, and details the options used above.
 ### Containers
 
 Every output type is one **container** (`type(OutputContainer)`, in
-`src/ModOutputContainer.f90`) holding its 5-character type code, a `gridKind`, an
-array of variables (each with a name, units, shape, and data), and a pointer
+`src/ModOutputContainer.f90`) holding its 5-character type code, a `gridKind`,
+an array of variables (each with a name, units, shape, and data), and a pointer
 to its fill routine. The containers live in the `containers(:)` array in
-`src/ModOutputProducers.f90` (slot order = `cContainerTypes`), are built once
-(`init_output_containers`), and are reused every timestep; only the data changes.
+`src/ModOutputProducers.f90` in the order `register_output_types` lists them.
+Their schemas are built once, in `init_output_containers`, and only the data
+changes after that.
 
-Most types are **one-shot**: their schema is materialized by running the fill
-once at init and locking it (`finish_priming`). The remaining types declare
-schemas explicitly via `define_schema_<type>`. Either way, `output_common.f90`
-calls `containers(i)%fill(...)` each output step and hands the container to
-the active backend's `write_container`; backends read the container directly,
-so none of them need per-type code for the data (see the note on headers
-under [Create a new output type](#create-a-new-output-type)).
+Most types are **one-shot**: GITM runs the fill once at init to get the schema,
+then locks it (`finish_priming`). The remaining types list their variables in a
+`define_schema_<type>` routine. Either way, `output_common.f90` calls
+`containers(i)%fill(...)` each output step and hands the container to the active
+backend's `write_container`; backends read the container directly, so none of
+them need per-type code for the data (see the note on headers under [Create a
+new output type](#create-a-new-output-type)).
 
 Priming is why every variable must be put exactly once per fill, unconditionally.
 The first execution of the fill runs at init to derive the schema; after that,
@@ -344,14 +340,13 @@ on anything that varies by rank or timestep (that would desync the schema across
 ranks or steps), and since priming runs in every configuration, the fill must only
 touch arrays that are always allocated.
 
-The precise form of the no-conditional-puts rule: a put may be gated only on
-state that is identical on every writing rank and fixed before priming runs.
-`fill_3dlst` is the sanctioned example. Its `i*OutputList` flags are set
-once in `src/Earth.f90` before init and never change, so its conditional
-puts resolve identically at priming and at every later fill. A flag that can
-change mid-run, or differ across ranks, aborts in `finish_fill`. A container
-holds at most `MaxContainerVars` (300) variables; the overflow message names
-the parameter to raise (`src/ModOutputContainer.f90`).
+A put may only depend on a condition that is the same on every writing rank and
+is fixed before priming runs. `fill_3dlst` is an example. Its `i*OutputList`
+flags are set once in `src/Earth.f90` before init and never change, so its
+conditional puts resolve identically at priming and at every later fill. A flag
+that can change mid-run, or differ across ranks, aborts in `finish_fill`. A
+container holds at most `MaxContainerVars` (300) variables; the overflow message
+names the parameter to raise (`src/ModOutputContainer.f90`).
 
 ### gridKind
 
@@ -377,8 +372,8 @@ collective to **independent I/O mode** (`nfmpi_begin_indep_data` / `nfmpi_end_in
   inside the user-defined HIME region write. Participation is set externally before
   `prepare()` is called.
 
-The switch exists because a collective call that only some ranks reach is a
-deadlock; independent mode lets the participating ranks write alone.
+A collective call that only some ranks reach would hang the run, so the
+ranks that have data write on their own.
 
 The `mpiio` backend handles conditional participation by striping output by global
 block offset and leaving non-participating slots zero-filled (no separate per-block
@@ -405,7 +400,7 @@ clamped reads before putting it.
 
 ### Metadata: the registry, `put_field`, and `define_var`
 
-Variable metadata lives in two places by design. **Fixed names** get one row
+Variable metadata lives in two places. **Fixed names** get one row
 in `src/ModOutputVarRegistry.f90`, shared by every type that outputs that
 name, so units/long_name can't drift between types. **Computed names** (the
 species/ion loops) pass `units=`/`longName=` at the put site, since the
@@ -426,14 +421,16 @@ Latitude), then Altitude, then the physics variables.
 
 ### When it stops: the error messages
 
-The output system fails loudly at startup rather than writing malformed
-files. The messages you are most likely to meet:
+GITM checks the output types at the first output and stops if something is
+wrong. These are the most common messages:
 
 | Message (abridged) | Cause | Fix |
 |---|---|---|
-| `put of unknown variable "X" in type Y after the schema was primed. A converted fill_<type> must put the same variables on every rank and every timestep; no conditional puts.` | A `put_field` gated on something that changed since init, or a name edited in the fill but not re-primed | Make the put unconditional (or gate only on pre-init-fixed state); rebuild after name changes |
+| `put of unknown variable "X" in type Y after the schema was primed. A fill_<type> must put the same variables on every rank and every timestep; no conditional puts.` | A `put_field` gated on something that changed since init, or a name edited in the fill but not re-primed | Make the put unconditional (or gate only on pre-init-fixed state); rebuild after name changes |
 | `variable "X" in type Y has no ModOutputVarRegistry entry; pass units= at the put site or register it` | A new or renamed name with no metadata | Add the registry row, or `units=` inline for computed names |
 | `fill_X made N put(s) but the type has M variable(s); every variable must be put exactly once, unconditionally.` | A put skipped (conditional or early return) or duplicated relative to the primed schema | Every variable, exactly once, on every writing rank |
 | `put shape mismatch for "X" ... defined as AxBxC, got DxExF` | The put's slice doesn't match the primed shape | Match the slicing of the fill's other puts (check `nGhostCells`) |
-| `output container has no fill registered (forgot its set_fill line?): X` | A type added to `cContainerTypes` without its `set_fill` line | Add the line in `init_output_containers` |
+| `Unknown output type in #SAVEPLOT: X` | A `#SAVEPLOT` type with no `add_type` line, or a typo in `UAM.in` | Add the line in `register_output_types`, or fix the name |
+| `output type registered twice in register_output_types: X` | Two `add_type` lines use the same code | Give the new type its own code |
+| `output type has no variables: X` | The fill or `define_schema_<type>` defined nothing | Check that the fill puts its variables when it is primed |
 | `ModOutputNetCDF: probe type X is not supported by the netcdf backend yet; use legacy or mpiio` | A `1D*`/`0D*` type requested under the netcdf backend, including 3D types renamed to `1D*` by a 1-D (`nLons=nLats=1`) run | Use the legacy or mpiio backend for probe types and 1-D runs |
