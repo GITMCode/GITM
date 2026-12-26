@@ -42,11 +42,11 @@ weimer05x
 60.0
 
 #WEIMER05X
+hillsiscoe	AmpLaw
 120.0		AvgWindow (s): short, so each 4-minute stage settles
 60.0		Delay (s)
 34.0		EdgeB (nT)
 750.0		EdgeV (km/s)
-hillsiscoe	AmpLaw
 
 #APEX
 T

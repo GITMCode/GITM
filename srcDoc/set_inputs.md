@@ -358,12 +358,12 @@ PotentialModel in `#ELECTRODYNAMICS` is `weimer05x`; the defaults below apply if
 the command is left out. See [the electrodynamics page](internals/electrodynamics.md#weimer05x).
 
     #WEIMER05X
-    AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)
-    Delay       (real, seconds, >= 0 [600.0], the window ends this long before
-                the time the drivers are sampled)
-    EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)
-    EdgeV       (real, km/s, > 0 [750.0], cap on |V|)
     AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)
+    AvgWindow   (real, optional) seconds, > 0 [2100.0], trailing mean of the inputs
+    Delay       (real, optional) seconds, >= 0 [600.0], the window ends this long before
+                the time the drivers are sampled
+    EdgeB       (real, optional) nT, > 0 [34.0], cap on |(By,Bz)|, as a vector
+    EdgeV       (real, optional) km/s, > 0 [750.0], cap on |V|
 
 ### IEREFERENCEALT
 

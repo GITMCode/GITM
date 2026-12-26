@@ -739,11 +739,12 @@ subroutine set_inputs
           doStopIfNoPotential = .true.
 
       case ("#WEIMER05X")
-        call read_in_real(Weimer05xAvgWindow, iError)
-        call read_in_real(Weimer05xDelayPeriod, iError)
-        call read_in_real(Weimer05xEdgeB, iError)
-        call read_in_real(Weimer05xEdgeV, iError)
         call read_in_string(cWeimer05xAmpLaw, iError)
+        call read_in_real(Weimer05xAvgWindow, iError, IsOptional=.true.)
+        call read_in_real(Weimer05xDelayPeriod, iError, IsOptional=.true.)
+        call read_in_real(Weimer05xEdgeB, iError, IsOptional=.true.)
+        call read_in_real(Weimer05xEdgeV, iError, IsOptional=.true.)
+
         call lower_case(cWeimer05xAmpLaw)
 
         if (iError == 0) then
@@ -760,11 +761,11 @@ subroutine set_inputs
           write(*, *) 'past the edge of its data for extreme driving). Only used'
           write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer05x.'
           write(*, *) '#WEIMER05X'
-          write(*, *) 'AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)'
-          write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
-          write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
-          write(*, *) 'EdgeV       (real, km/s, > 0 [750.0], cap on |V|)'
           write(*, *) 'AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)'
+          write(*, *) 'AvgWindow   (real (optional), seconds, > 0 [2100.0], trailing mean of the inputs)'
+          write(*, *) 'Delay       (real (optional), seconds, >= 0 [600.0], delay in seconds before trailing mean)'
+          write(*, *) 'EdgeB       (real (optional), nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
+          write(*, *) 'EdgeV       (real (optional), km/s, > 0 [750.0], cap on |V|)'
           IsDone = .true.
         endif
 
@@ -857,7 +858,7 @@ subroutine set_inputs
           write(*, *) 'MaxAveEAurora    (real)'
         endif
 
-      case ("#AURORATYPES") !"auroratypes? diffuse=true, rest=false
+      case ("#AURORATYPES")
         call read_in_logical(UseDiffuseAurora, iError)
         call read_in_logical(UseMonoAurora, iError)
         call read_in_logical(UseWaveAurora, iError)

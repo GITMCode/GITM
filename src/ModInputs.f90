@@ -55,6 +55,8 @@ module ModInputs
   character(len=iCharLen_) :: cAuroralModel = "zero"
 
   ! Weimer05x (Weimer05 extension to more extreme IMF/SW) settings
+  ! How the potential grows past that edge (hillsiscoe, ridley or none):
+  character(len=iCharLen_) :: cWeimer05xAmpLaw = "ridley"
   ! The inputs are means over the window
   ! (t + TimeDelayHighLat - Delay - AvgWindow, t + TimeDelayHighLat - Delay]:
   real :: Weimer05xAvgWindow = 2100.0 !  length of the window (s)
@@ -62,8 +64,6 @@ module ModInputs
   ! Largest B_t (nT) and V_sw (km/s) in the data Weimer05 was fit to:
   real :: Weimer05xEdgeB = 34.0
   real :: Weimer05xEdgeV = 750.0
-  ! How the potential grows past that edge (hillsiscoe, ridley or none):
-  character(len=iCharLen_) :: cWeimer05xAmpLaw = "ridley"
 
   character(len=iCharLen_) :: cPotentialModel = "zero"
 

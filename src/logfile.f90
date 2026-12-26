@@ -467,11 +467,11 @@ subroutine write_code_information(dir)
 
     if (trim(cPotentialModel) == "weimer05x" .or. trim(cPotentialModel) == "w05x") then
       write(iCodeInfoFileUnit_, *) "#WEIMER05X"
+      write(iCodeInfoFileUnit_, *) trim(cWeimer05xAmpLaw)
       write(iCodeInfoFileUnit_, *) Weimer05xAvgWindow
       write(iCodeInfoFileUnit_, *) Weimer05xDelayPeriod
       write(iCodeInfoFileUnit_, *) Weimer05xEdgeB
       write(iCodeInfoFileUnit_, *) Weimer05xEdgeV
-      write(iCodeInfoFileUnit_, *) trim(cWeimer05xAmpLaw)
       write(iCodeInfoFileUnit_, *) ""
     endif
 
