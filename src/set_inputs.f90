@@ -28,6 +28,7 @@ subroutine set_inputs
   use ModErrors
   use ModIoUnit, only: UnitTmp_
   use ModOutputBackend, only: requestedBackendName
+  use ModOutputProducers, only: print_output_types
 
   implicit none
 
@@ -39,7 +40,7 @@ subroutine set_inputs
   integer :: iDebugProc = 0
   character(len=iCharLen_) :: cLine
   integer :: iLine, iSpecies, iSat
-  integer :: i, iError, iOutputTypes, iErrorFile, iFreq, iFile
+  integer :: i, iError, iOutputTypes, iBadType, iErrorFile, iFreq, iFile
   integer, dimension(7) :: iTimeEnd
   integer :: iUnitFile = UnitTmp_
 
@@ -1617,42 +1618,44 @@ subroutine set_inputs
       case ("#SAVEPLOTS", "#SAVEPLOT")
         call read_in_real(DtRestart, iError)
         call read_in_int(nOutputTypes, iError)
-        if (nOutputTypes > nMaxOutputTypes) then
-          write(*, *) "Sorry, nOutputTypes is Limited to ", nMaxOutputTypes
-          iError = 1
-        else if (nOutputTypes .eq. 0) then
+
+        if (iError == 0 .and. nOutputTypes > nMaxOutputTypes) then
           if (iProc .eq. iDebugProc) &
-            call raise_warning("No outputs requested (nOutputTypes=0 in #SAVEPLOTS)")
+            write(*, *) 'Error in #SAVEPLOT: nOutputTypes is limited to ', nMaxOutputTypes
+          iError = 1
         else
+          if (iError == 0 .and. nOutputTypes == 0 .and. iProc == iDebugProc) &
+            call raise_warning("No outputs requested (nOutputTypes=0 in #SAVEPLOTS)")
+
           do iOutputTypes = 1, nOutputTypes
             call read_in_string(OutputType(iOutputTypes), iError)
             call read_in_real(DtPlot(iOutputTypes), iError)
           enddo
-          iError = bad_outputtype()
+
           if (iError /= 0) then
-            write(*, *) "Error in #SAVEPLOTS"
-            write(*, *) "Bad output type : ", OutputType(iError)
+            ! A line is missing or could not be read
+            if (iProc .eq. iDebugProc) then
+              write(*, *) 'Incorrect format for #SAVEPLOT. It should be:'
+              write(*, *) '#SAVEPLOT'
+              write(*, *) 'DtRestart     (real, seconds between restart files)'
+              write(*, *) 'nOutputTypes  (integer)'
+              write(*, *) 'OutputType    (string, e.g. 3DALL)'
+              write(*, *) 'DtPlot        (real, seconds between outputs)'
+              write(*, *) 'Repeat the last two lines for each output type.'
+            endif
+          else
+            ! The format is fine, but a type may not exist
+            iBadType = bad_outputtype()
+            if (iBadType /= 0) then
+              iError = 1
+              if (iProc .eq. iDebugProc) then
+                write(*, *) '>> Unknown output type in #SAVEPLOT: ', trim(OutputType(iBadType))
+                write(*, *) ' The available types are:'
+                call print_output_types()
+              endif
+            endif
           endif
           DtPlotSave = DtPlot
-        endif
-        if (iError /= 0) then
-          write(*, *) 'Incorrect format for #SAVEPLOT'
-          write(*, *) 'The DtRestart variable sets the time in between '
-          write(*, *) 'writing full restart files to the UA/restartOUT '
-          write(*, *) 'directory.\\'
-          write(*, *) 'This sets the output files.  The most common type'
-          write(*, *) 'is 3DALL, which outputs all primary state variables.'
-          write(*, *) 'Types include : 3DALL, 3DNEU, 3DION, 3DTHM, 3DCHM, '
-          write(*, *) '3DLST, 3DGLO, 3DMAG, 3DMOH, 3DMOV, 3DEMI, 3DHME, 3DUSR, '
-          write(*, *) '2DGEL, 2DMEL, 2DTEC, 2DANC, 2DHME, 2DUSR, 1DALL, '
-          write(*, *) '1DGLO, 1DTHM, 1DNEW, 1DCHM, 1DEMI, 1DUSR, 0DALL, 0DUSR. '
-          write(*, *) 'DtPlot sets the frequency of output'
-          write(*, *) '#SAVEPLOT'
-          write(*, *) 'DtRestart (real, seconds)'
-          write(*, *) 'nOutputTypes  (integer)'
-          write(*, *) 'Outputtype (string, 3D, 2D, ION, NEUTRAL, ...)'
-          write(*, *) 'DtPlot    (real, seconds)'
-          IsDone = .true.
         endif
 
       case ("#SAVEHIMEPLOT")
