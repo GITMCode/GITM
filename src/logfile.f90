@@ -489,7 +489,7 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) AveEFactor
     write(iCodeInfoFileUnit_, *) IsKappaAurora
     write(iCodeInfoFileUnit_, *) AuroraKappa
-    write(iCodeInfoFileUnit_, *) AllowAuroraWODiffuse
+    write(iCodeInfoFileUnit_, *) AllowAurWODiffuse
     write(iCodeInfoFileUnit_, *) MaxAveEAurora
     write(iCodeInfoFileUnit_, *) ""
 
