@@ -50,17 +50,17 @@ subroutine init_get_potential
     enddo
   endif
 
-  ! Weimer26 is driven by trailing means of IMF (set_ie_indices)
-  if (IEModel_%iEfield_ == iWeimer26_) then
+  ! Weimer05x is driven by trailing means of IMF (set_ie_indices)
+  if (IEModel_%iEfield_ == iWeimer05x_) then
     if (IsFramework) &
-      call stop_gitm("The weimer26 potential model cannot be used in SWMF-coupled runs")
-    call IEModel_%weimer26_settings(Weimer26EdgeB, Weimer26EdgeV, cWeimer26AmpLaw)
+      call stop_gitm("The weimer05x potential model cannot be used in SWMF-coupled runs")
+    call IEModel_%weimer05x_settings(Weimer05xEdgeB, Weimer05xEdgeV, cWeimer05xAmpLaw)
     ! The IMF file is read once from set_inputs(), keeping IMFBufferTime of
     ! values before the start time. The first window must fit inside that
-    if (nIndices_V(imf_by_) > 1 .and. Weimer26DelayPeriod + Weimer26AvgWindow &
+    if (nIndices_V(imf_by_) > 1 .and. Weimer05xDelayPeriod + Weimer05xAvgWindow &
         + max(0.0, -TimeDelayHighLat) > IMFBufferTime) then
       write(cMessage, "(a,f8.0,a)") &
-        "Weimer26: Delay + AvgWindow exceeds the IMF history kept (", &
+        "Weimer05x: Delay + AvgWindow exceeds the IMF history kept (", &
         IMFBufferTime, " s, IMFBufferTime in ModSolarWindMean)."
       call stop_gitm(trim(cMessage))
     endif
@@ -103,8 +103,8 @@ subroutine init_get_potential
       if (UseIonAurora .and. IsKappaAurora) &
         call raise_warning("Kappa aurora & ion precipitation cannot be used simultaneously, yet.")
 
-      if (IEModel_%iEfield_ == iWeimer26_) &
-        call raise_warning("OVATION is driven by Weimer26's unclipped trailing-mean solar wind")
+      if (IEModel_%iEfield_ == iWeimer05x_) &
+        call raise_warning("OVATION is driven by Weimer05x's unclipped trailing-mean solar wind")
     endif
   endif
 
@@ -647,7 +647,7 @@ subroutine set_ie_indices(IEModel_, TimeIn)
 
   use ModKind
   use ModIndicesInterfaces
-  use ModIE, only: ieModel, iWeimer26_
+  use ModIE, only: ieModel, iWeimer05x_
   ! use ModElectrodynamics, only: ieModel_
   use ModErrors
   use ModTime, only: EndTime !could pull current time too, but better to be explicit
@@ -663,10 +663,10 @@ subroutine set_ie_indices(IEModel_, TimeIn)
 
   if (IEModel_%doReadMHD) then
 
-    if (IEModel_%iEfield_ == iWeimer26_) then
+    if (IEModel_%iEfield_ == iWeimer05x_) then
 
-      ! Weimer26: trailing means, not clipped (the model caps them itself)
-      call set_weimer26_indices(IEModel_, TimeIn, iError)
+      ! Weimer05x: trailing means, not clipped (the model caps them itself)
+      call set_weimer05x_indices(IEModel_, TimeIn, iError)
 
       ! Values change thru time, this is the default
     else if (UseVariableInputs) then
@@ -774,16 +774,16 @@ subroutine set_ie_indices(IEModel_, TimeIn)
 
 end subroutine set_ie_indices
 
-! Weimer26: give the potential model trailing means of By, Bz, V_sw, n and B_t^2
-! No clipping here: Weimer26 applies its own
-subroutine set_weimer26_indices(IEModel_, TimeIn, iError)
+! Weimer05x: give the potential model trailing means of By, Bz, V_sw, n and B_t^2
+! No clipping here: Weimer05x applies its own
+subroutine set_weimer05x_indices(IEModel_, TimeIn, iError)
 
   use ModKind
   use ModIndicesInterfaces
   use ModIE, only: ieModel
   use ModErrors
   use ModTime, only: EndTime
-  use ModInputs, only: TimeDelayHighLat, Weimer26AvgWindow, Weimer26DelayPeriod, &
+  use ModInputs, only: TimeDelayHighLat, Weimer05xAvgWindow, Weimer05xDelayPeriod, &
                        iDebugLevel
   use ModIndices, only: nIndices_V, imf_by_
   use ModSolarWindMean
@@ -801,8 +801,8 @@ subroutine set_weimer26_indices(IEModel_, TimeIn, iError)
 
   if (nIndices_V(imf_by_) /= 1) then
 
-    TimeNow = TimeIn + TimeDelayHighLat - Weimer26DelayPeriod
-    Window = Weimer26AvgWindow
+    TimeNow = TimeIn + TimeDelayHighLat - Weimer05xDelayPeriod
+    Window = Weimer05xAvgWindow
 
     ! The same call as weimer05
     call read_MHDIMF_Indices_new( &
@@ -813,7 +813,7 @@ subroutine set_weimer26_indices(IEModel_, TimeIn, iError)
 
     call sw_mean_get(TimeNow, Window, by, bz, v, n, b2, iError)
     if (iError /= 0) then
-      call set_error("Weimer26: no IMF rows to average!")
+      call set_error("Weimer05x: no IMF rows to average!")
       return
     endif
 
@@ -830,7 +830,7 @@ subroutine set_weimer26_indices(IEModel_, TimeIn, iError)
   endif
 
   if (iDebugLevel > 2) &
-    write(*, "(a,5es12.4)") "=> Weimer26 means (By Bz V n |B|^2): ", by, bz, v, n, b2
+    write(*, "(a,5es12.4)") "=> Weimer05x means (By Bz V n |B|^2): ", by, bz, v, n, b2
 
   call IEModel_%imfBy(by)
   call IEModel_%imfBz(bz)
@@ -838,4 +838,4 @@ subroutine set_weimer26_indices(IEModel_, TimeIn, iError)
   call IEModel_%swN(n)
   call IEModel_%imfB2(b2)
 
-end subroutine set_weimer26_indices
+end subroutine set_weimer05x_indices

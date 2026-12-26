@@ -1,4 +1,4 @@
-Synthetic solar wind for the Weimer26 auto test (UAM.in.14). Bx = 0, Vy = Vz = 0.
+Synthetic solar wind for the Weimer05x auto test (UAM.in.14). Bx = 0, Vy = Vz = 0.
 Each stage is a step change at the listed time; values hold until the next stage:
 
   2002-12-20 23:00  By    0.0  Bz   -5.0  V   400.0  n    5.0  quiet (history before the run)

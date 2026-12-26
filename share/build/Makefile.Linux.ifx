@@ -28,9 +28,11 @@ MPILIB =
 SEARCH = -module ${INCLDIR} ${INCL_EXTRA}
 
 # -fpe0 traps invalid/zero/overflow, like the gfortran debug build.
-# Intel's default -fp-model fast=1 can fold x/=x style NaN tests away;
-# add -fp-model precise to CFLAG if that matters for a run.
-DEBUGFLAG = -check all,nouninit -g -traceback -fpe0
+# Intel's default -fp-model fast=1 can fold x/=x style NaN tests away and
+# drifts from gfortran's IEEE-exact results, which the test references are
+# made with. Debug builds use -fp-model precise; production keeps fast=1
+# (precise costs ~14% and changes results no more than a repeat run does).
+DEBUGFLAG = -check all,nouninit -g -traceback -fpe0 -fp-model precise
 DEBUG     = 
 
 OPT0 = -O0

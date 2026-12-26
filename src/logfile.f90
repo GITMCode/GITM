@@ -465,13 +465,13 @@ subroutine write_code_information(dir)
     write(iCodeInfoFileUnit_, *) dTPotential
     write(iCodeInfoFileUnit_, *) ""
 
-    if (trim(cPotentialModel) == "weimer26") then
-      write(iCodeInfoFileUnit_, *) "#WEIMER26"
-      write(iCodeInfoFileUnit_, *) Weimer26AvgWindow
-      write(iCodeInfoFileUnit_, *) Weimer26DelayPeriod
-      write(iCodeInfoFileUnit_, *) Weimer26EdgeB
-      write(iCodeInfoFileUnit_, *) Weimer26EdgeV
-      write(iCodeInfoFileUnit_, *) trim(cWeimer26AmpLaw)
+    if (trim(cPotentialModel) == "weimer05x" .or. trim(cPotentialModel) == "w05x") then
+      write(iCodeInfoFileUnit_, *) "#WEIMER05X"
+      write(iCodeInfoFileUnit_, *) Weimer05xAvgWindow
+      write(iCodeInfoFileUnit_, *) Weimer05xDelayPeriod
+      write(iCodeInfoFileUnit_, *) Weimer05xEdgeB
+      write(iCodeInfoFileUnit_, *) Weimer05xEdgeV
+      write(iCodeInfoFileUnit_, *) trim(cWeimer05xAmpLaw)
       write(iCodeInfoFileUnit_, *) ""
     endif
 

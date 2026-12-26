@@ -3,8 +3,8 @@
 
 ! Trailing means of the IMF and solar wind.
 !
-! Weimer26 is driven by trailing means rather than instantaneous values.
-! Originally built for W26 but equally applicable to W05 or other models.
+! Weimer05x is driven by trailing means rather than instantaneous values.
+! Originally built for W05x but equally applicable to W05 or other models.
 ! Functionally similar to pandas' rolling("20min") (left-open, right-closed),
 ! The value at time T is the linear interpolation of M between the rows that
 ! bracket T, which is also how GITM interpolates the raw

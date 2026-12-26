@@ -59,7 +59,7 @@ Names are not case sensitive. The accepted strings are:
 | Aurora    | AMIE file         | `amie`, `amiefile`, `swmffile`          |
 | Potential | none              | `zero`                                  |
 | Potential | Weimer05          | `weimer`, `weimer05`                    |
-| Potential | Weimer26          | `weimer26`                              |
+| Potential | Weimer05x         | `weimer05x`, `w05x`                     |
 | Potential | Millstone Hill    | `millstone`                             |
 | Potential | Heppner-Maynard   | `hepmay`, `heppnermaynard`              |
 | Potential | AMIE file         | `amie`, `amiefile`, `swmffile`          |
@@ -144,27 +144,27 @@ not use this altitude: its magnetic grid is placed at the lowest model level
 The following electric field models can be used:
 
 - Weimer05
-- Weimer26 (Weimer05 extended for extreme driving, below)
+- Weimer05x (Weimer05 extended for extreme driving, below)
 - Millstone-Hill
 - Heppner Maynard
 - AMIE
 
-### Weimer26
+### Weimer05x
 
-`weimer26` is Weimer05 extended past the edge of the data it was fit to.
+`weimer05x` is Weimer05 extended past the edge of the data it was fit to.
 Below the limits it is Weimer05 driven by trailing means; the differences are:
 
 - **Inputs are trailing means** GITM gives the model trailing means of By, Bz,
   |V|, n and |B|^2 instead of instantaneous values (`AvgWindow` and `Delay` in
-  [`#WEIMER26`](../set_inputs.md#weimer26)). At model time t the window is
+  [`#WEIMER05X`](../set_inputs.md#weimer05x)). At model time t the window is
   (t + TimeDelayHighLat − Delay − AvgWindow, t + TimeDelayHighLat − Delay].
 - **Unclipped Inputs** GITM's usual clipping of By, Bz, V and n is not applied.
-  Weimer26 handles this internally.
+  Weimer05x handles this internally.
 - **The edge** Weimer05 runs at the edge of its data: (By, Bz) scaled as a vector to
   at most 34 nT (`EdgeB`, clock angle kept), V capped at 750 km/s (`EdgeV`), and
   dynamic pressure capped at the cut-off pressure $D_c$ below.
 - **The boundary** Weimer05's zero-potential boundary grows linearly with pressure,
-  which puts it past the opposite pole in extreme events. Weimer26 uses Weimer05's
+  which puts it past the opposite pole in extreme events. Weimer05x uses Weimer05's
   boundary at the edge B and V, plus its own pressure coefficient times the *total*
   pressure $(D_p + B^2/2\mu_0)$, up to $D_c$. Past $D_c$ the boundary follows magnetopause
   compression mapped along a dipole.
@@ -176,7 +176,7 @@ Below the limits it is Weimer05 driven by trailing means; the differences are:
   Hill–Siscoe with the solar wind electric field held at the edge, so only the
   pressure grows; `none` keeps Weimer05 at the edge.
 
-Weimer26 cannot be used in SWMF-coupled runs.
+Weimer05x cannot be used in SWMF-coupled runs.
 With OVATION aurora, OVATION gets the same unclipped means.
 
 ## Dynamo
@@ -204,7 +204,7 @@ Some required input file-types are listed below:
 | Model    | Needs                                  |
 | :---     | :---                                   |
 | Weimer05 | IMF By & Bz, solar-wind V and N        |
-| Weimer26 | IMF By & Bz, solar-wind V and N (Bx optional) |
+| Weimer05x | IMF By & Bz, solar-wind V and N (Bx optional) |
 | HepMay   | IMF By & Bz, Kp                        |
 | FTA      | AU and AL                              |
 | FRE      | Hemispheric power (north and south)    |

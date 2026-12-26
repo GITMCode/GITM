@@ -38,10 +38,10 @@ F		usebarriers - forces the code to stop and wait more often
 #ELECTRODYNAMICS
 FTA
 60.0
-weimer26
+weimer05x
 60.0
 
-#WEIMER26
+#WEIMER05X
 120.0		AvgWindow (s): short, so each 4-minute stage settles
 60.0		Delay (s)
 34.0		EdgeB (nT)
@@ -66,7 +66,7 @@ T					convert SME to Hemispheric Power
 T
 
 #MHD_INDICES
-UA/DataIn/Examples/imf_weimer26_test.dat
+UA/DataIn/Examples/imf_weimer05x_test.dat
 
 #MSIS21
 F

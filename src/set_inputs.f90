@@ -710,7 +710,7 @@ subroutine set_inputs
           write(*, *) '#ELECTRODYNAMICS'
           write(*, *) 'AuroralModel     [fta], fre, pem, ovation, hpi/ihp, amie, zero, etc.'
           write(*, *) 'DtAurora         (real, seconds [60.0])'
-          write(*, *) 'PotentialModel   [weimer05], weimer26, hepmay, amie, zero, etc.'
+          write(*, *) 'PotentialModel   [weimer05], weimer05x, hepmay, amie, zero, etc.'
           write(*, *) 'DtPotential      (real, seconds [60.0])'
           IsDone = .true.
         endif
@@ -725,28 +725,28 @@ subroutine set_inputs
         if (index(cPotentialModel, 'zero') == 0) &
           doStopIfNoPotential = .true.
 
-      case ("#WEIMER26")
-        call read_in_real(Weimer26AvgWindow, iError)
-        call read_in_real(Weimer26DelayPeriod, iError)
-        call read_in_real(Weimer26EdgeB, iError)
-        call read_in_real(Weimer26EdgeV, iError)
-        call read_in_string(cWeimer26AmpLaw, iError)
-        call lower_case(cWeimer26AmpLaw)
+      case ("#WEIMER05X")
+        call read_in_real(Weimer05xAvgWindow, iError)
+        call read_in_real(Weimer05xDelayPeriod, iError)
+        call read_in_real(Weimer05xEdgeB, iError)
+        call read_in_real(Weimer05xEdgeV, iError)
+        call read_in_string(cWeimer05xAmpLaw, iError)
+        call lower_case(cWeimer05xAmpLaw)
 
         if (iError == 0) then
-          if (Weimer26AvgWindow <= 0.0 .or. Weimer26DelayPeriod < 0.0 .or. &
-              Weimer26EdgeB <= 0.0 .or. Weimer26EdgeV <= 0.0) iError = 1
-          if (trim(cWeimer26AmpLaw) /= "hillsiscoe" .and. &
-              trim(cWeimer26AmpLaw) /= "ridley" .and. &
-              trim(cWeimer26AmpLaw) /= "none") iError = 1
+          if (Weimer05xAvgWindow <= 0.0 .or. Weimer05xDelayPeriod < 0.0 .or. &
+              Weimer05xEdgeB <= 0.0 .or. Weimer05xEdgeV <= 0.0) iError = 1
+          if (trim(cWeimer05xAmpLaw) /= "hillsiscoe" .and. &
+              trim(cWeimer05xAmpLaw) /= "ridley" .and. &
+              trim(cWeimer05xAmpLaw) /= "none") iError = 1
         endif
 
         if (iError /= 0) then
-          write(*, *) 'Incorrect format for #WEIMER26'
-          write(*, *) 'Settings for the weimer26 potential model (Weimer05 extended'
+          write(*, *) 'Incorrect format for #WEIMER05X'
+          write(*, *) 'Settings for the weimer05x potential model (Weimer05 extended'
           write(*, *) 'past the edge of its data for extreme driving). Only used'
-          write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer26.'
-          write(*, *) '#WEIMER26'
+          write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer05x.'
+          write(*, *) '#WEIMER05X'
           write(*, *) 'AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)'
           write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
           write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'

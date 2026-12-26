@@ -5,7 +5,7 @@ GITM2 log file
 # Statistical Models Only:  F Apex:  T
 # EUV Data:  TFile: 
 UA/DataIn/FISM/fismflux_daily_2002.dat
-# E-Field Model: weimer26 Auroral Model: fta
+# E-Field Model: weimer05x Auroral Model: fta
 # AMIE:            none
 none
 # Solar Heating:  T Joule Heating:  T
