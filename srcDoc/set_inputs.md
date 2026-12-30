@@ -347,8 +347,23 @@ See [the electrodynamics page](internals/electrodynamics.md) for more details
     #ELECTRODYNAMICS
     AuroralModel     [fta], fre, pem, ovation, hpi/ihp, amie, zero, etc.
     DtAurora         (real, seconds [60.0])
-    PotentialModel   [weimer05], hepmay, amie, zero, etc.
+    PotentialModel   [weimer05], weimer05x, hepmay, amie, zero, etc.
     DtPotential      (real, seconds [60.0])
+
+### WEIMER05X
+
+Settings for the `weimer05x` potential model, which extends Weimer05 past the
+edge of its data for extreme solar-wind driving. Only used when the
+PotentialModel in `#ELECTRODYNAMICS` is `weimer05x`; the defaults below apply if
+the command is left out. See [the electrodynamics page](internals/electrodynamics.md#weimer05x).
+
+    #WEIMER05X
+    AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)
+    Delay       (real, seconds, >= 0 [600.0], the window ends this long before
+                the time the drivers are sampled)
+    EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)
+    EdgeV       (real, km/s, > 0 [750.0], cap on |V|)
+    AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)
 
 ### IEREFERENCEALT
 
