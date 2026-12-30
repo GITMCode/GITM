@@ -10,6 +10,7 @@ module ModInputs
 
   implicit none
 
+  ! Which values to output in the LST files - 3DLST can optionally include a few fields.
   logical :: iRhoOutputList = .true.
   logical :: iNeutralDensityOutputList(nSpeciesTotal) = .true.
   logical :: iNeutralWindOutputList(3) = .true.
@@ -133,6 +134,12 @@ module ModInputs
   integer :: nOutputTypes = 0
   integer, parameter :: nMaxOutputTypes = 50
   character(len=iCharLen_), dimension(nMaxOutputTypes) :: OutputType
+  logical :: UseNetcdfMultiTime = .false.
+  character(iCharLen_) :: NetCdfAppendOption = 'none'
+  ! Optional run name inserted into netcdf filenames (#NETCDFOPTIONS flag 2).
+  ! Empty = bare cType names. A named single/daily run refuses to overwrite an
+  ! existing target file; see ModOutputNetCDF.
+  character(iCharLen_) :: NetCdfFileName = ''
 
   real :: DtPlot(nMaxOutputTypes)
   real :: DtPlotSave(nMaxOutputTypes)

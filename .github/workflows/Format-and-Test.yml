@@ -57,9 +57,32 @@ jobs:
     name: Run Automatic Tests
     needs: [Format]
     steps:
-      - name: Linux install gfortran & openmpi
+      # MPICH, not OpenMPI: GITM is not repeatable run to run with Ubuntu's OpenMPI,
+      # and compare_backends.py needs it to be. Ubuntu's libpnetcdf-dev is built for
+      # OpenMPI and has no pnetcdf-config, so PnetCDF is built here and cached.
+      - name: Linux install gfortran, mpich
         if: runner.os == 'Linux'
-        run: sudo apt update && sudo apt install -y libopenmpi-dev
+        id: linux-deps
+        run: |
+          sudo apt update && sudo apt install -y gfortran mpich libmpich-dev m4
+          echo "tag=$(. /etc/os-release; echo $VERSION_ID)-gcc$(gfortran -dumpversion)" >> "$GITHUB_OUTPUT"
+      - name: Linux restore PnetCDF
+        if: runner.os == 'Linux'
+        id: pnetcdf
+        uses: actions/cache@v4
+        with:
+          path: ~/pnetcdf
+          key: pnetcdf-1.14.1-mpich-${{ steps.linux-deps.outputs.tag }}
+      - name: Linux build PnetCDF
+        if: runner.os == 'Linux' && steps.pnetcdf.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://parallel-netcdf.github.io/Release/pnetcdf-1.14.1.tar.gz | tar xz -C /tmp
+          cd /tmp/pnetcdf-1.14.1
+          ./configure --prefix=$HOME/pnetcdf --disable-cxx MPICC=mpicc MPIF90=mpif90 MPIF77=mpif77
+          make -j4 && make install
+      - name: Linux put PnetCDF on PATH
+        if: runner.os == 'Linux'
+        run: echo "$HOME/pnetcdf/bin" >> "$GITHUB_PATH"
       - name: macOS install gfortran & openmpi
         if: runner.os == 'macOS'
         run: |
@@ -72,8 +95,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install numpy for DiffNum.py
-        run: pip install numpy
+      - name: Install numpy (DiffNum.py), netCDF4 and scipy (backend tests)
+        run: pip install numpy netCDF4 scipy
       - name: Run tests on MacOS (compile, clean, run one test, no output checking)
         if: runner.os == 'macOS'
         run: |
@@ -88,6 +111,6 @@ jobs:
       - name: Run tests on Linux
         if: runner.os == 'Linux'
         run: |
-          ./Config.pl -install -earth -compiler=gfortran10 -debug
+          ./Config.pl -install -earth -compiler=gfortran -debug
           cd srcTests/auto_test
-          ./run_all_tests.sh --oversubscribe
+          ./run_all_tests.sh
