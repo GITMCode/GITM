@@ -19,7 +19,7 @@ subroutine set_inputs
   use ModInputs
   use ModSizeGitm
   use ModGITM, only: iProc, f107_est, f107a_est, f107_msis, f107a_msis, &
-                     PhotoElectronHeatingEfficiency_est, EDC_est !! Ankit23May16: Added EDC_est
+                     PhotoElectronHeatingEfficiency_est, EDC_est
   use ModTime
   use ModPlanet
   use ModSatellites
@@ -27,6 +27,8 @@ subroutine set_inputs
   use ModIE
   use ModErrors
   use ModIoUnit, only: UnitTmp_
+  use ModOutputBackend, only: requestedBackendName
+  use ModOutputProducers, only: print_output_types
 
   implicit none
 
@@ -34,10 +36,11 @@ subroutine set_inputs
   integer, external :: jday
 
   logical :: IsDone, IsStartFound, doUseAeForHp, didDeclareHP = .false.
+  logical :: WasGiven, AllGiven
   integer :: iDebugProc = 0
   character(len=iCharLen_) :: cLine
   integer :: iLine, iSpecies, iSat
-  integer :: i, iError, iOutputTypes, iErrorFile, iFreq, iFile
+  integer :: i, iError, iOutputTypes, iBadType, iErrorFile, iFreq, iFile
   integer, dimension(7) :: iTimeEnd
   integer :: iUnitFile = UnitTmp_
 
@@ -45,7 +48,7 @@ subroutine set_inputs
   character(len=iCharLen_)                 :: sIonChemistry, sNeutralChemistry
   character(len=iCharlen_), dimension(100) :: cTempLines
 
-  real :: Vx, Bx, Bz, By, Kp, HemisphericPower, tsim_temp
+  real :: Vx, Bx, Bz, By, Kp, HemisphericPower, tsim_temp, swN, au_val, al_val
   real :: EDC_est_tmp
   real*8 :: DTime
   logical :: HasSetAuroraMods = .false.
@@ -320,51 +323,24 @@ subroutine set_inputs
           enddo
         endif
 
-      case ("#TIDES")
-        call read_in_logical(UseMSISOnly, iError)
-        call read_in_logical(UseMSISTides, iError)
-        call read_in_logical(UseGSWMTides, iError)
-        call read_in_logical(UseWACCMTides, iError)
-        call read_in_logical(UseHmeTides, iError)
+      case ('#TIDALMODEL')
+        call read_in_string(cTidalModel, iError)
         if (iError /= 0) then
-          write(*, *) 'Incorrect format for #TIDES:'
-          write(*, *) 'This says how to use tides.  The first one is using'
-          write(*, *) 'MSIS with no tides.  The second is using MSIS with'
-          write(*, *) 'full up tides. The third is using GSWM tides, while'
-          write(*, *) 'the forth is for experimentation with using WACCM'
-          write(*, *) 'tides.'
-          write(*, *) '#TIDES'
-          write(*, *) 'UseMSISOnly        (logical)'
-          write(*, *) 'UseMSISTides       (logical)'
-          write(*, *) 'UseGSWMTides       (logical)'
-          write(*, *) 'UseWACCMTides      (logical)'
-          write(*, *) 'UseHmeTides        (logical)'
-        else
-          if (UseGSWMTides) UseMSISOnly = .true.
-          if (UseWACCMTides) UseMSISOnly = .true.
-
-          if (UseHmeTides) then
-            UseMSISOnly = .true.
-            UseMSISDiurnal = .false.
-            UseMSISSemidiurnal = .false.
-            UseMSISTerdiurnal = .false.
-          endif
-        endif
-
-      case ("#MSISTIDES")
-        call read_in_logical(UseMSISDiurnal, iError)
-        call read_in_logical(UseMSISSemidiurnal, iError)
-        call read_in_logical(UseMSISTerdiurnal, iError)
-        if (iError /= 0) then
-          write(*, *) 'Incorrect format for #MSISTIDES:'
-          write(*, *) 'This says how to use msis tides.  '
-          write(*, *) 'The first one is using diurnal tide'
-          write(*, *) 'The first one is using semi-diurnal tide'
-          write(*, *) 'The first one is using terdiurnal tide'
-          write(*, *) '#MSISTIDES'
-          write(*, *) 'UseMSISDiurnal        (logical)'
-          write(*, *) 'UseMSISSemidiurnal    (logical)'
-          write(*, *) 'UseMSISTerdiurnal     (logical)'
+          write(*, *) 'Incorrect format for #TIDALMODEL:'
+          write(*, *) '#TIDALMODEL'
+          write(*, *) 'cTidalModel        (string)'
+          write(*, *) ''
+          write(*, *) 'options include:'
+          ! These set flags in set_tidal_flags (in tides.f90)
+          write(*, *) 'MSIS_NONE - use MSIS with NO tides'
+          write(*, *) 'MSIS_ALL - use MSIS diurnal, semi-diurnal, and terdiurnal tides (Earth default)'
+          write(*, *) 'MSIS_D - use MSIS diurnal only'
+          write(*, *) 'MSIS_S - use MSIS semi-diurnal only'
+          write(*, *) 'MSIS_T - use MSIS terdiurnal only'
+          write(*, *) 'MSIS_DS - use MSIS diurnal and semi-diurnal only'
+          write(*, *) 'MSIS_DST - use MSIS diurnal, semi-diurnal, and terdiurnal tides'
+          write(*, *) 'HME - Use TIDI Hough Mode Extension tides'
+          write(*, *) 'FILE - Use GITM-style 3D files to specify tides'
         endif
 
       case ("#MSISOBC")
@@ -375,7 +351,7 @@ subroutine set_inputs
           write(*, *) 'UseOBCExperiment - use MSIS [O] BC shifted by 6 months'
           write(*, *) '                   Only applicable for MSIS00!'
           write(*, *) 'MsisOblateFactor - alt = alt * (1.0-f/2 + f*cos(lat))'
-          write(*, *) '                 - seems like -0.1 works well'
+          write(*, *) '                 - Earth default -0.1'
           write(*, *) '#MSISOBC'
           write(*, *) 'UseOBCExperiment        (logical)'
           write(*, *) 'MsisOblateFactor           (real)'
@@ -385,20 +361,18 @@ subroutine set_inputs
         call read_in_logical(UseMsis21, iError)
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #MSIS21:'
-          write(*, *) 'This toggles between using MSIS00 (false) and MSIS-2.1 (true)'
-          write(*, *) '#MSISOBC'
+          write(*, *) 'This toggles between using MSIS00 (false)'
+          write(*, *) 'and MSIS-2.1 (true)'
+          write(*, *) '#MSIS21'
           write(*, *) 'UseMsis21       (logical)'
         endif
 
-        !xianjing
       case ("#USESECONDSINFILENAME")
         call read_in_logical(UseSecondsInFilename, iError)
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #USESECONDSINFILENAME:'
           write(*, *) 'This says whether you want seconds in output file'
           write(*, *) 'name. F means no seconds in output file name.'
-        else
-          if (UseSecondsInFilename) UseSecondsInFilename = .false.
         endif
 
       case ("#DUSTDATA")
@@ -407,9 +381,10 @@ subroutine set_inputs
         call read_in_string(cConrathFile, iError)
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #DUSTDATA'
-          write(*, *) '#DUST'
-          write(*, *) 'cDustFile'
-          write(*, *) 'cConrathFile'
+          write(*, *) '#DUSTDATA'
+          write(*, *) 'UseDustDistribution  (logical)'
+          write(*, *) 'cDustFile            (string)'
+          write(*, *) 'cConrathFile         (string)'
         endif
 
       case ("#OVERWRITEIONOSPHERE")
@@ -432,6 +407,16 @@ subroutine set_inputs
         call read_in_string(logDir, iError)
         call read_in_string(restartOutDir, iError)
         call read_in_string(restartInDir, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #DIRECTORIES'
+          write(*, *) 'This sets where GITM writes its files. All four lines'
+          write(*, *) 'are needed, and the directories have to exist already.'
+          write(*, *) '#DIRECTORIES'
+          write(*, *) 'outputDir      (string [UA/data])'
+          write(*, *) 'logDir         (string [UA/data])'
+          write(*, *) 'restartOutDir  (string [UA/restartOUT])'
+          write(*, *) 'restartInDir   (string [UA/restartIN])'
+        endif
 
       case ("#GITMBCS")
         call read_in_logical(UseGitmBCs, iError)
@@ -643,6 +628,7 @@ subroutine set_inputs
         call read_in_real(by, iError)
         call read_in_real(bz, iError)
         call read_in_real(vx, iError)
+        call read_in_real(swN, iError)
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #SOLARWIND:'
           write(*, *) 'This sets the driving conditions for the high-latitude'
@@ -654,11 +640,13 @@ subroutine set_inputs
           write(*, *) 'by  (real)'
           write(*, *) 'bz  (real)'
           write(*, *) 'vx  (real)'
+          write(*, *) 'swn  (real)'
           IsDone = .true.
         else
           call IO_set_imf_by_single(by)
           call IO_set_imf_bz_single(bz)
           call IO_set_sw_v_single(abs(vx))
+          call IO_set_sw_n_single(swN)
         endif
 
       case ("#MHD_INDICES")
@@ -697,6 +685,30 @@ subroutine set_inputs
 
         endif
 
+      case ("#DTEUV")
+        call read_in_real(dTEUV, iError)
+
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #DTEUV'
+          write(*, *) 'Sets the time for updating the EUV drivers'
+          write(*, *) '#DTEUV'
+          write(*, *) 'dtEUV      (real, seconds, 60 default)'
+          IsDone = .true.
+        endif
+
+      case ("#IEREFERENCEALT")
+        call read_in_real(IEReferenceAlt, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #IEREFERENCEALT'
+          write(*, *) 'Altitude (km) where the aurora is mapped from the'
+          write(*, *) 'magnetic grid, the hemispheric power is integrated,'
+          write(*, *) 'and the dynamo grid is placed. The nearest altitude'
+          write(*, *) 'is used'
+          write(*, *) '#IEREFERENCEALT'
+          write(*, *) 'IEReferenceAlt   (real, km [120.0])'
+          IsDone = .true.
+        endif
+
       case ("#ELECTRODYNAMICS")
         call read_in_string(cAuroralModel, iError)
         call read_in_real(dTAurora, iError)
@@ -710,9 +722,9 @@ subroutine set_inputs
           write(*, *) 'the potential and the aurora.'
           write(*, *) '#ELECTRODYNAMICS'
           write(*, *) 'AuroralModel     [fta], fre, pem, ovation, hpi/ihp, amie, zero, etc.'
-          write(*, *) 'DtAurora    (real, seconds [60.0])'
-          write(*, *) 'PotentialModel   [weimer05], hepmay, amie, zero, etc.'
-          write(*, *) 'DtPotential (real, seconds [60.0])'
+          write(*, *) 'DtAurora         (real, seconds [60.0])'
+          write(*, *) 'PotentialModel   [weimer05], weimer05x, hepmay, amie, zero, etc.'
+          write(*, *) 'DtPotential      (real, seconds [60.0])'
           IsDone = .true.
         endif
 
@@ -725,6 +737,36 @@ subroutine set_inputs
         ! This is saying if potential model is NOT zero, then stop if there is no potential
         if (index(cPotentialModel, 'zero') == 0) &
           doStopIfNoPotential = .true.
+
+      case ("#WEIMER05X")
+        call read_in_real(Weimer05xAvgWindow, iError)
+        call read_in_real(Weimer05xDelayPeriod, iError)
+        call read_in_real(Weimer05xEdgeB, iError)
+        call read_in_real(Weimer05xEdgeV, iError)
+        call read_in_string(cWeimer05xAmpLaw, iError)
+        call lower_case(cWeimer05xAmpLaw)
+
+        if (iError == 0) then
+          if (Weimer05xAvgWindow <= 0.0 .or. Weimer05xDelayPeriod < 0.0 .or. &
+              Weimer05xEdgeB <= 0.0 .or. Weimer05xEdgeV <= 0.0) iError = 1
+          if (trim(cWeimer05xAmpLaw) /= "hillsiscoe" .and. &
+              trim(cWeimer05xAmpLaw) /= "ridley" .and. &
+              trim(cWeimer05xAmpLaw) /= "none") iError = 1
+        endif
+
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #WEIMER05X'
+          write(*, *) 'Settings for the weimer05x potential model (Weimer05 extended'
+          write(*, *) 'past the edge of its data for extreme driving). Only used'
+          write(*, *) 'when the PotentialModel in #ELECTRODYNAMICS is weimer05x.'
+          write(*, *) '#WEIMER05X'
+          write(*, *) 'AvgWindow   (real, seconds, > 0 [2100.0], trailing mean of the inputs)'
+          write(*, *) 'Delay       (real, seconds, >= 0 [600.0], delay in seconds before trailing mean)'
+          write(*, *) 'EdgeB       (real, nT, > 0 [34.0], cap on |(By,Bz)|, as a vector)'
+          write(*, *) 'EdgeV       (real, km/s, > 0 [750.0], cap on |V|)'
+          write(*, *) 'AmpLaw      [ridley], hillsiscoe, or none (potential growth past the edge)'
+          IsDone = .true.
+        endif
 
       case ("#AMIEFILES")
         call read_in_string(cAMIEFileNorth, iError)
@@ -835,6 +877,18 @@ subroutine set_inputs
           IsDone = .true.
         endif
 
+      case ("#HEAURORA")
+        call read_in_real(HeAuroraFactor, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #HEAURORA'
+          write(*, *) 'This toggles He auroral ionization.'
+          write(*, *) '0.14 is the default, set to 0.0 to disable'
+          write(*, *) ''
+          write(*, *) '#HEAURORA'
+          write(*, *) 'HeAuroraFactor (real)'
+          IsDone = .true.
+        endif
+
       case ("#USECUSP")
         call read_in_logical(UseCusp, iError)
         call read_in_real(CuspAveE, iError)
@@ -908,17 +962,16 @@ subroutine set_inputs
           IsDone = .true.
         endif
 
-        call read_in_real(BetaLimiter, iError)
-        if (iError /= 0) then
-          BetaLimiter = 1.6
-          if (TypeLimiter == "minmod") BetaLimiter = 1.0
-          if (iProc == 0) then
+        BetaLimiter = 1.6
+        if (TypeLimiter == "minmod") BetaLimiter = 1.0
+        call read_in_real(BetaLimiter, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (.not. WasGiven) then
+          if (iProc == 0 .and. iError == 0) then
             write(*, *) "You can now set the limiter value yourself!"
             write(*, *) '#LIMITER'
             write(*, *) 'TypeLimiter  (string)'
             write(*, *) 'BetaLimiter  (real between 1.0-minmod and 2.0-mc)'
           endif
-          iError = 0
         else
           if (BetaLimiter < 1.0) BetaLimiter = 1.0
           if (BetaLimiter > 2.0) BetaLimiter = 2.0
@@ -971,8 +1024,8 @@ subroutine set_inputs
           write(*, *) '#IONLIMITS'
           write(*, *) "MaxVParallel     (real, default=100 m/s)"
           write(*, *) "MaxEField        (real, default=0.1 V/m)"
-          write(*, *) "MinIonDensity    (real, default=100 m^-3)"
-          write(*, *) "MinIonDensityAdvect    (real, default=1e5 m^-3)"
+          write(*, *) "MinIonDensity    (real, default=10 m^-3)"
+          write(*, *) "MinIonDensityAdvect    (real, default=10 m^-3)"
           IsDone = .true.
         endif
 
@@ -982,7 +1035,7 @@ subroutine set_inputs
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #NEUTRALLIMITS:'
           write(*, *) ''
-          write(*, *) '#IONLIMITS'
+          write(*, *) '#NEUTRALLIMITS'
           write(*, *) "MinNeutralDensity    (real, default=100 m^-3)"
           write(*, *) "MinNeutralDensityAdvect    (real, default=1e5 m^-3)"
           IsDone = .true.
@@ -1010,6 +1063,20 @@ subroutine set_inputs
           IsDone = .true.
         endif
 
+      case ("#EUVSCALE")
+        call read_in_real(EuvScaleBase, iError)
+        call read_in_real(EuvScaleSlope, iError)
+        call read_in_real(EuvScaleF107aRef, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #EUVSCALE:'
+          write(*, *) ''
+          write(*, *) '#EUVSCALE'
+          write(*, *) "EuvScaleBase       (real) multiplier on the whole EUV spectrum at F107a = ref"
+          write(*, *) "EuvScaleSlope      (real) change in that multiplier per unit F107a"
+          write(*, *) "EuvScaleF107aRef   (real) reference F107a"
+          IsDone = .true.
+        endif
+
       case ("#DON4SHACK")
         call read_in_logical(DoN4SHack, iError)
         if (iError /= 0) then
@@ -1017,6 +1084,18 @@ subroutine set_inputs
           write(*, *) ''
           write(*, *) '#DON4SHACK'
           write(*, *) "DoN4SHack       (logical)"
+          IsDone = .true.
+        endif
+
+      case ("#CO2FOMICHEV")
+        call read_in_logical(UseCO2FomichevCooling, iError)
+        call read_in_real(CO2ppm, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #CO2FOMICHEV:'
+          write(*, *) ''
+          write(*, *) '#CO2FOMICHEV'
+          write(*, *) "UseCO2FomichevCooling   (logical)"
+          write(*, *) "CO2ppm   (real)"
           IsDone = .true.
         endif
 
@@ -1140,7 +1219,7 @@ subroutine set_inputs
           write(*, *) '#MODIFYPLANET'
           write(*, *) "RotationPeriodInput        (real)"
           write(*, *) "DaysPerYearInput           (real)"
-          write(*, *) "DaysPerYearInput           (real)"
+          write(*, *) "PlanetTiltInput            (real)"
         endif
 
       case ("#USEIMPLICITIONMOMENTUM")
@@ -1174,6 +1253,16 @@ subroutine set_inputs
           write(*, *) "TestViscosityFactor      (real)"
         endif
 
+      case ("#DYNAMOSOLVER")
+        call read_in_logical(UseGmres, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #DYNAMOSOLVER:'
+          write(*, *) ''
+          write(*, *) '#DYNAMOSOLVER'
+          write(*, *) "UseGmres      (logical) T = gmres, F = bicgstab"
+          IsDone = .true.
+        endif
+
       case ("#DYNAMO")
         call read_in_logical(UseDynamo, iError)
         if (UseDynamo) then
@@ -1193,6 +1282,25 @@ subroutine set_inputs
           write(*, *) "MaxResidual            (V,real)"
           write(*, *) "IncludeCowling         (logical)"
           write(*, *) "DynamoLonAverage       (real)"
+          write(*, *) "DynamoFracPotentialCutoff   (optional, real <= 1.0)"
+          write(*, *) "doDynamoHemisphericMirror   (optional, logical)"
+          write(*, *) "doUseMagnetoPotentialBCs    (optional, logical)"
+          write(*, *) "doDynamoLatBlend            (optional, logical)"
+          write(*, *) "doDynamoSubtractEquatorialAvg (optional, logical)"
+        else if (UseDynamo) then
+          ! These settings are optional, code will not complain if they aren't
+          ! included.
+          call read_in_real(DynamoFracPotentialCutoff, iError, IsOptional=.true., WasGiven=AllGiven)
+          call read_in_logical(doDynamoHemisphericMirror, iError, IsOptional=.true., WasGiven=WasGiven)
+          AllGiven = AllGiven .and. WasGiven
+          call read_in_logical(doUseMagnetoPotentialBCs, iError, IsOptional=.true., WasGiven=WasGiven)
+          AllGiven = AllGiven .and. WasGiven
+          call read_in_logical(doDynamoLatBlend, iError, IsOptional=.true., WasGiven=WasGiven)
+          AllGiven = AllGiven .and. WasGiven
+          call read_in_logical(doDynamoSubtractEquatorialAvg, iError, IsOptional=.true., WasGiven=WasGiven)
+          AllGiven = AllGiven .and. WasGiven
+          if (.not. AllGiven .and. iError == 0 .and. iProc == 0) write(*, *) &
+            " >> NOT all experimental Dynamo options were set. Be careful!!!"
         endif
 
       case ("#IONFORCING")
@@ -1293,10 +1401,12 @@ subroutine set_inputs
         call read_in_logical(UseStretchedAltitude, iError)
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #ALTITUDE'
-          write(*, *) 'For Earth, the AltMin is the only variable used here.'
-          write(*, *) 'The altitudes are set to 0.3 times the scale height'
-          write(*, *) 'reported by MSIS, at the equator for the specified'
-          write(*, *) 'F107 and F107a values.'
+          write(*, *) 'On a stretched grid, levels are spaced dHFactor times the'
+          write(*, *) 'scale height MSIS reports at the equator, and AltMax is a'
+          write(*, *) 'ceiling: dHFactor is reduced until the top level falls'
+          write(*, *) 'under it.  Give a negative AltMax for no ceiling.'
+          write(*, *) 'On a uniform grid (UseStretchedAltitude F) AltMax is the'
+          write(*, *) 'top of the grid and must be given.'
           write(*, *) '#ALTITUDE'
           write(*, *) 'AltMin                (real, km)'
           write(*, *) 'AltMax                (real, km)'
@@ -1304,6 +1414,28 @@ subroutine set_inputs
         else
           AltMin = AltMin*1000.0
           AltMax = AltMax*1000.0
+          ! Only a positive AltMax is a ceiling init_altitude has to honour
+          IsAltMaxSet = AltMax > 0.0
+          if (.not. UseStretchedAltitude .and. AltMax <= 0.0) then
+            write(*, *) 'A uniform grid needs a positive AltMax to span.'
+            write(*, *) 'AltMin, AltMax (km) : ', AltMin/1000.0, AltMax/1000.0
+            call stop_gitm('AltMax must be positive when UseStretchedAltitude is F')
+          endif
+        endif
+
+      case ("#DHFACTOR")
+        call read_in_real(dHFactor, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #DHFACTOR'
+          write(*, *) 'This sets the vertical spacing in units of scale height'
+          write(*, *) 'at localtime=Noon on the equator.  0.3 is the coarsest'
+          write(*, *) 'spacing GITM is tested at.  Left unset, dHFactor is'
+          write(*, *) 'reduced as far as needed to keep the top of the grid'
+          write(*, *) 'under AltMax.  Setting it alongside AltMax uses both.'
+          write(*, *) '#DHFACTOR'
+          write(*, *) 'dHFactor              (real, scale-height)'
+        else
+          IsDHFactorSet = .true.
         endif
 
       case ("#GRID")
@@ -1313,15 +1445,12 @@ subroutine set_inputs
         call read_in_real(LatStart, iError)
         call read_in_real(LatEnd, iError)
         call read_in_real(LonStart, iError)
-        if (iError == 0) then
-          call read_in_real(LonEnd, iError)
-          if (iError /= 0) then
-            write(*, *) "You can now model part of the globe in"
-            write(*, *) "longitude.  Include a LonEnd after the LonStart"
-            write(*, *) "variable in #GRID."
-            LonEnd = LonStart
-            iError = 0
-          endif
+        LonEnd = LonStart
+        call read_in_real(LonEnd, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (.not. WasGiven .and. iError == 0) then
+          write(*, *) "You can now model part of the globe in"
+          write(*, *) "longitude.  Include a LonEnd after the LonStart"
+          write(*, *) "variable in #GRID."
         endif
 
         if (LonStart < 0) LonStart = LonStart + 360.0
@@ -1471,41 +1600,92 @@ subroutine set_inputs
           write(*, *) 'UseCCMCFileName    (logical)'
         endif
 
+      case ('#OUTPUTBACKEND')
+        call read_in_string(requestedBackendName, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #OUTPUTBACKEND'
+          write(*, *) 'Must be a string!'
+        endif
+
+      case ('#NETCDFOPTIONS')
+        ! Sequential flags. More can be appended later.
+        ! Flag 1 (required): append method 'single'/'daily'/'none'.
+        ! Flag 2 (optional): run name inserted into netcdf filenames.
+        call read_in_string(NetCdfAppendOption, iError)
+        if ((trim(NetCdfAppendOption) == 'single') &
+            .or. (trim(NetCdfAppendOption) == 'daily')) then
+          UseNetcdfMultiTime = .true.
+        elseif (trim(NetCdfAppendOption) == 'none') then
+          ! This is default, but set it anyways...
+          UseNetcdfMultiTime = .false.
+        else
+          iError = iError + 1
+        endif
+
+        call read_in_string(NetCdfFileName, iError, IsOptional=.true.)
+
+        if (iError /= 0) then
+          write(*, *) ""
+          write(*, *) "Incorrect format for #NETCDFOPTIONS"
+          write(*, *) "> Received:  ", trim(NetCdfAppendOption)
+          write(*, *) ""
+          write(*, *) "#NETCDFOPTIONS"
+          write(*, *) "netCDFAppendMethod (string: 'single'/'daily'/'none')"
+          write(*, *) "netCDFFileName     (string, optional run name)"
+          write(*, *) ""
+          write(*, *) "netCDFAppendMethod must be one of:"
+          write(*, *) " - 'none' makes one file per outputDt"
+          write(*, *) " - 'daily' creates a new file each day"
+          write(*, *) " - 'single' uses the same file for the whole run"
+          write(*, *) "netCDFFileName is inserted into every netcdf filename"
+          write(*, *) "(e.g. 3DALL_storm1.nc); restarted single/daily runs"
+          write(*, *) "with a name get a restart_yymmdd_hhmmss stamp so each"
+          write(*, *) "leg writes its own file. Without a name, a restarted"
+          write(*, *) "single/daily run continues the previous leg's file."
+          write(*, *) ""
+        endif
+
       case ("#SAVEPLOTS", "#SAVEPLOT")
         call read_in_real(DtRestart, iError)
         call read_in_int(nOutputTypes, iError)
-        if (nOutputTypes > nMaxOutputTypes) then
-          write(*, *) "Sorry, nOutputTypes is Limited to ", nMaxOutputTypes
+
+        if (iError == 0 .and. nOutputTypes > nMaxOutputTypes) then
+          if (iProc .eq. iDebugProc) &
+            write(*, *) 'Error in #SAVEPLOT: nOutputTypes is limited to ', nMaxOutputTypes
           iError = 1
         else
+          if (iError == 0 .and. nOutputTypes == 0 .and. iProc == iDebugProc) &
+            call raise_warning("No outputs requested (nOutputTypes=0 in #SAVEPLOTS)")
+
           do iOutputTypes = 1, nOutputTypes
             call read_in_string(OutputType(iOutputTypes), iError)
             call read_in_real(DtPlot(iOutputTypes), iError)
           enddo
-          iError = bad_outputtype()
+
           if (iError /= 0) then
-            write(*, *) "Error in #SAVEPLOTS"
-            write(*, *) "Bad output type : ", OutputType(iError)
+            ! A line is missing or could not be read
+            if (iProc .eq. iDebugProc) then
+              write(*, *) 'Incorrect format for #SAVEPLOT. It should be:'
+              write(*, *) '#SAVEPLOT'
+              write(*, *) 'DtRestart     (real, seconds between restart files)'
+              write(*, *) 'nOutputTypes  (integer)'
+              write(*, *) 'OutputType    (string, e.g. 3DALL)'
+              write(*, *) 'DtPlot        (real, seconds between outputs)'
+              write(*, *) 'Repeat the last two lines for each output type.'
+            endif
+          else
+            ! The format is fine, but a type may not exist
+            iBadType = bad_outputtype()
+            if (iBadType /= 0) then
+              iError = 1
+              if (iProc .eq. iDebugProc) then
+                write(*, *) '>> Unknown output type in #SAVEPLOT: ', trim(OutputType(iBadType))
+                write(*, *) ' The available types are:'
+                call print_output_types()
+              endif
+            endif
           endif
           DtPlotSave = DtPlot
-        endif
-        if (iError /= 0) then
-          write(*, *) 'Incorrect format for #SAVEPLOT'
-          write(*, *) 'The DtRestart variable sets the time in between '
-          write(*, *) 'writing full restart files to the UA/restartOUT '
-          write(*, *) 'directory.\\'
-          write(*, *) 'This sets the output files.  The most common type'
-          write(*, *) 'is 3DALL, which outputs all primary state variables.'
-          write(*, *) 'Types include : 3DALL, 3DNEU, 3DION, 3DTHM, 3DCHM, '
-          write(*, *) '3DUSR, 3DGLO, 2DGEL, 2DMEL, 2DUSR, 1DALL, 1DGLO, '
-          write(*, *) '1DTHM, 1DNEW, 1DCHM, 1DCMS, 1DUSR. DtPlot sets the'
-          write(*, *) 'frequency of output'
-          write(*, *) '#SAVEPLOT'
-          write(*, *) 'DtRestart (real, seconds)'
-          write(*, *) 'nOutputTypes  (integer)'
-          write(*, *) 'Outputtype (string, 3D, 2D, ION, NEUTRAL, ...)'
-          write(*, *) 'DtPlot    (real, seconds)'
-          IsDone = .true.
         endif
 
       case ("#SAVEHIMEPLOT")
@@ -1567,14 +1747,13 @@ subroutine set_inputs
         if (iError == 0) then
           if (RCMROutType == 'F107') then
             RCMRFlag = .true.
-            call read_in_real(f107_est, iError)
+            f107_est = 100
+            call read_in_real(f107_est, iError, IsOptional=.true., WasGiven=WasGiven)
 
-            if (iError /= 0) then
-              write(*, *) 'Unrecognizable initial F10.7 estimate'
+            if (.not. WasGiven .and. iError == 0) then
+              write(*, *) 'No initial F10.7 estimate given,'
               write(*, *) 'running with 100.0, which is only appropriate '
               write(*, *) 'if the actual F10.7 is not close to 100'
-              f107_est = 100
-              iError = 0
             endif
 
             f107a_est = f107_est
@@ -1583,15 +1762,15 @@ subroutine set_inputs
 
           else if (RCMROutType == 'PHOTOELECTRON') then
             RCMRFlag = .true.
-            call read_in_real(PhotoElectronHeatingEfficiency_est, iError)
+            PhotoElectronHeatingEfficiency_est = 0.1
+            call read_in_real(PhotoElectronHeatingEfficiency_est, iError, &
+                              IsOptional=.true., WasGiven=WasGiven)
 
-            if (iError /= 0) then
-              write(*, *) 'Unrecognizable initial photoelectron heating '
-              write(*, *) 'efficiency.  Running with 0.1, which is only '
+            if (.not. WasGiven .and. iError == 0) then
+              write(*, *) 'No initial photoelectron heating '
+              write(*, *) 'efficiency given.  Running with 0.1, which is only '
               write(*, *) 'appropraite if the actual efficiency is not '
               write(*, *) 'close to 0.1'
-              PhotoElectronHeatingEfficiency_est = 0.1
-              iError = 0
             endif
 
             if (RCMROutType == 'PHOTOELECTRON') then
@@ -1601,17 +1780,16 @@ subroutine set_inputs
                  !!ANKIT: TEC read
           else if (RCMROutType == 'EDC') then
             RCMRFlag = .true.
-            call read_in_real(EDC_est_tmp, iError)
-            EDC_est(1, 1) = EDC_est_tmp
-            ! call read_in_real(EDC_est, iError)
+            call read_in_real(EDC_est_tmp, iError, IsOptional=.true., WasGiven=WasGiven)
 
-            if (iError /= 0) then
-              write(*, *) 'Unrecognizable initial eddy diffusion '
-              write(*, *) 'coefficient.  Running with 1750, which is only '
+            if (WasGiven) then
+              EDC_est(1, 1) = EDC_est_tmp
+            else if (iError == 0) then
+              write(*, *) 'No initial eddy diffusion '
+              write(*, *) 'coefficient given.  Running with 1750, which is only '
               write(*, *) 'appropraite if the actual coefficient is not '
               write(*, *) 'close to 1750'
               EDC_est = 1750
-              iError = 0
             endif
 
             if (RCMROutType == 'EDC') then
@@ -1724,9 +1902,27 @@ subroutine set_inputs
           write(*, *) 'If both are true, average them together'
           write(*, *) 'If UseAboveHigh, then extend the spectrum to the longer wavelengths'
           write(*, *) 'If UseBelowLow, then extend the spectrum to the shorter wavelengths'
-          write(*, *) '#EUV_DATA'
-          write(*, *) 'UseEUVData            (logical)'
-          write(*, *) 'cEUVFile              (string)'
+          write(*, *) '#EUVMODEL'
+          write(*, *) 'UseEUVAC              (logical)'
+          write(*, *) 'UseTobiska            (logical)'
+          write(*, *) 'UseAboveHigh          (logical)'
+          write(*, *) 'UseBelowLow           (logical)'
+        endif
+
+      case ("#B107")
+        call read_in_logical(UseB107, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #B107'
+          write(*, *) 'Use an F10.7 -> B10.7 lookup table for the empirical'
+          write(*, *) 'EUV models, MSIS and NO photodissociation.'
+          write(*, *) 'Cannot be used with #EUV_DATA T (FISM).'
+          write(*, *) '#B107'
+          write(*, *) 'UseB107    (logical [F])'
+          write(*, *) 'cB107File  (string, optional [UA/DataIn/B107.dat])'
+          IsDone = .true.
+        else
+          ! The file name is optional
+          call read_in_string(cB107File, iError, IsOptional=.true.)
         endif
 
       case ("#EUV_DATA")
@@ -1736,14 +1932,34 @@ subroutine set_inputs
         if (iError /= 0) then
           write(*, *) 'Incorrect format for #EUV_DATA'
           write(*, *) 'This is for a FISM or some other solar spectrum file.'
+          write(*, *) 'The blending ratio is optional and is off by default.'
           write(*, *) '#EUV_DATA'
           write(*, *) 'UseEUVData            (logical)'
           write(*, *) 'cEUVFile              (string)'
+          write(*, *) 'EUV_Ratio_Empirical   (real, optional, 0-1)'
         else
           if (UseEUVData) call Set_Euv(iError, CurrentTime, EndTime)
           if (iError /= 0) then
-            call stop_gitm("Stopping after set_euv in set_inputs. Error in EUV data. Check times!")
+            call stop_gitm("Stopping after set_euv in set_inputs. "// &
+                           "Error in EUV data. Check times!")
           endif
+        endif
+
+        ! Optional blending of the empirical EUV models with the FISM data.
+        ! FISM is less energetic than EUVAC/Tobiska, so a run can mix them.
+        ! Blending is OFF by default
+        if (UseEUVData) then
+          EUV_Ratio_Empirical = 0.0
+        else
+          EUV_Ratio_Empirical = 1.0
+        endif
+        call read_in_real(EUV_Ratio_Empirical, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (WasGiven .and. (EUV_Ratio_Empirical < 0.0 .or. &
+                            EUV_Ratio_Empirical > 1.0 .or. &
+                            (.not. UseEUVData .and. EUV_Ratio_Empirical < 1.0))) then
+          write(*, *) '#EUV_DATA: EUV_Ratio_Empirical must be 0-1, and'
+          write(*, *) 'a value below 1 requires UseEUVData = T.'
+          call stop_gitm("Must Stop!!")
         endif
 
       case ("#ECLIPSE")
@@ -1854,25 +2070,23 @@ subroutine set_inputs
         cTempLines(3) = cTempLine
 
         doUseAeForHp = .false.
-        call read_in_logical(doUseAeForHp, iError)
-        if ((iError /= 0) .and. (iDebugProc == iProc)) then
+        call read_in_logical(doUseAeForHp, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (.not. WasGiven .and. iError == 0 .and. (iDebugProc == iProc)) then
           write(*, *) "----------------------------------------------"
           write(*, *) "GITM now allows you to use AE to set the HP"
           write(*, *) "just put a T after the two SME_INDICES files"
           write(*, *) "or put a F if you don't."
           write(*, *) "----------------------------------------------"
-          iError = 0
         endif
 
-        call read_in_logical(doSeparateHPI, iError)
-        if ((iError /= 0) .and. (iDebugProc == iProc) .and. doUseAeForHp) then
+        call read_in_logical(doSeparateHPI, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (.not. WasGiven .and. iError == 0 .and. (iDebugProc == iProc) .and. doUseAeForHp) then
           write(*, *) "----------------------------------------------"
           write(*, *) "GITM allows the use of a 10% seasonal "
           write(*, *) "correction factor in the conversion of AE to HP"
           write(*, *) "Put another T after convert to HP if you want this,"
           write(*, *) "or put an F to silence this message."
           write(*, *) "----------------------------------------------"
-          iError = 0
         endif
 
         ! Check if HPI was read with SME, print warning if so:
@@ -1912,6 +2126,21 @@ subroutine set_inputs
           else
             UseVariableInputs = .true.
           endif
+        endif
+
+      case ("#SMESINGLE")
+        call read_in_real(au_val, iError)
+        call read_in_real(al_val, iError)
+        if (iError /= 0) then
+          write(*, *) 'Incorrect format for #SMESINGLE:'
+          write(*, *) 'This sets singular AU/SMU & AL/SML values for an entire run'
+          write(*, *) '#SMESINGLE'
+          write(*, *) 'au  (real)'
+          write(*, *) 'al  (real)'
+          IsDone = .true.
+        else
+          call IO_set_al_single(al_val)
+          call IO_set_au_single(au_val)
         endif
 
       case ("#ACE_DATA")
@@ -1957,14 +2186,13 @@ subroutine set_inputs
 
         cTempLines(2) = cTempLine
 
-        call read_in_logical(doSeparateHPI, iError)
-        if ((iError /= 0) .and. (iDebugProc == iProc)) then
+        call read_in_logical(doSeparateHPI, iError, IsOptional=.true., WasGiven=WasGiven)
+        if (.not. WasGiven .and. iError == 0 .and. (iDebugProc == iProc)) then
           write(*, *) "----------------------------------------------"
           write(*, *) "GITM now allows you to scale the aurora by hemispheric"
           write(*, *) "power independently in each hemisphere. To enable this,"
           write(*, *) "put a T after your HPI file, or put a F to silence."
           write(*, *) "----------------------------------------------"
-          iError = 0
         endif
 
         cTempLines(3) = " "
@@ -2017,6 +2245,11 @@ subroutine set_inputs
     call stop_gitm("Must Stop!!")
   endif
 
+  if (UseB107 .and. UseEUVData) &
+    call stop_gitm("#B107=T cannot be used with #EUV_DATA=T (FISM)")
+
+  call set_tidal_flags
+
   ! We need to check to see if the current time and end time are
   ! larger than the last F107 time.  If that is the case, the code
   ! should stop
@@ -2039,59 +2272,112 @@ subroutine set_inputs
   endif
   RestartTime = CurrentTime
 
-!  KappaTemp0 = 3.6e-4
-
 contains
 
-  subroutine read_in_int(variable, iError)
-    integer, intent(out) :: variable
-    integer :: iError
-    if (iError == 0) then
-      iline = iline + 1
-      read(cInputText(iline), *, iostat=iError) variable
+  logical function next_is_section()
+    ! .true. if the current block has no more lines: the next line is past the
+    ! end of the file, blank, or starts a new #block.
+    next_is_section = .true.
+    if (iline + 1 > nInputLines) return
+    next_is_section = (len_trim(cInputText(iline + 1)) == 0 .or. &
+                       cInputText(iline + 1) (1:1) == "#")
+  end function next_is_section
+
+  ! The read_in_* routines read the next line of the current block into
+  ! variable. Nothing is read once iError is set.
+  !
+  ! For an optional value pass IsOptional=.true.. If the block ends first, the
+  ! routine reads nothing, leaves variable (the caller's default) and iError
+  ! unchanged, and does not consume the next block's #line. A value that is
+  ! there but does not parse is an error, as for a required value, and the
+  ! run stops. WasGiven reports whether a value was read.
+  logical function skip_read(iError, IsOptional, WasGiven)
+    integer, intent(in) :: iError
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
+    if (present(WasGiven)) WasGiven = .false.
+    skip_read = (iError /= 0)
+    if (skip_read) return
+    if (present(IsOptional)) then
+      if (IsOptional) skip_read = next_is_section()
     endif
+  end function skip_read
+
+  subroutine finish_read(iError, WasGiven)
+    integer, intent(in) :: iError
+    logical, intent(out), optional :: WasGiven
+    if (present(WasGiven)) WasGiven = (iError == 0)
+    if (iError /= 0 .and. iProc == 0) then
+      write(*, *) 'Could not read a value in ', trim(cLine), ', line ', iline, ':'
+      write(*, *) '  "', trim(cInputText(iline)), '"'
+    endif
+  end subroutine finish_read
+
+  subroutine read_in_int(variable, iError, IsOptional, WasGiven)
+    integer, intent(inout) :: variable
+    integer :: iError
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
+    integer :: tmp
+    if (skip_read(iError, IsOptional, WasGiven)) return
+    iline = iline + 1
+    read(cInputText(iline), *, iostat=iError) tmp
+    if (iError == 0) variable = tmp
+    call finish_read(iError, WasGiven)
   end subroutine read_in_int
 
-  subroutine read_in_time(variable, iError)
-    real(Real8_), intent(out) :: variable
+  subroutine read_in_time(variable, iError, IsOptional, WasGiven)
+    real(Real8_), intent(inout) :: variable
     integer :: iError
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
     integer :: iTimeReadIn(7)
-    if (iError == 0) then
-      iline = iline + 1
-      read(cInputText(iline), *, iostat=iError) iTimeReadIn(1:6)
-      iTimeReadIn(7) = 0
-      call time_int_to_real(iTimeReadIn, variable)
-    endif
+    if (skip_read(iError, IsOptional, WasGiven)) return
+    iline = iline + 1
+    read(cInputText(iline), *, iostat=iError) iTimeReadIn(1:6)
+    iTimeReadIn(7) = 0
+    if (iError == 0) call time_int_to_real(iTimeReadIn, variable)
+    call finish_read(iError, WasGiven)
   end subroutine read_in_time
 
-  subroutine read_in_logical(variable, iError)
-    logical, intent(out) :: variable
+  subroutine read_in_logical(variable, iError, IsOptional, WasGiven)
+    logical, intent(inout) :: variable
     integer :: iError
-    if (iError == 0) then
-      iline = iline + 1
-      read(cInputText(iline), *, iostat=iError) variable
-    endif
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
+    logical :: tmp
+    if (skip_read(iError, IsOptional, WasGiven)) return
+    iline = iline + 1
+    read(cInputText(iline), *, iostat=iError) tmp
+    if (iError == 0) variable = tmp
+    call finish_read(iError, WasGiven)
   end subroutine read_in_logical
 
-  subroutine read_in_string(variable, iError)
-    character(len=iCharLen_), intent(out) :: variable
+  subroutine read_in_string(variable, iError, IsOptional, WasGiven)
+    character(len=iCharLen_), intent(inout) :: variable
     integer :: iError
-    if (iError == 0) then
-      iline = iline + 1
-      variable = cInputText(iline)
-      ! Remove anything after a space or TAB
-      i = index(variable, ' '); if (i > 0) variable(i:len(cLine)) = ' '
-      i = index(variable, char(9)); if (i > 0) variable(i:len(cLine)) = ' '
-    endif
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
+    if (skip_read(iError, IsOptional, WasGiven)) return
+    iline = iline + 1
+    variable = cInputText(iline)
+    ! Remove anything after a space or TAB
+    i = index(variable, ' '); if (i > 0) variable(i:len(cLine)) = ' '
+    i = index(variable, char(9)); if (i > 0) variable(i:len(cLine)) = ' '
+    call finish_read(iError, WasGiven)
   end subroutine read_in_string
 
-  subroutine read_in_real(variable, iError)
-    real, intent(out) :: variable
+  subroutine read_in_real(variable, iError, IsOptional, WasGiven)
+    real, intent(inout) :: variable
     integer :: iError
-    if (iError == 0) then
-      iline = iline + 1
-      read(cInputText(iline), *, iostat=iError) variable
-    endif
+    logical, intent(in), optional :: IsOptional
+    logical, intent(out), optional :: WasGiven
+    real :: tmp
+    if (skip_read(iError, IsOptional, WasGiven)) return
+    iline = iline + 1
+    read(cInputText(iline), *, iostat=iError) tmp
+    if (iError == 0) variable = tmp
+    call finish_read(iError, WasGiven)
   end subroutine read_in_real
 
 end subroutine set_inputs

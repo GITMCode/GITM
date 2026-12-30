@@ -17,6 +17,10 @@ module ModTime
   integer               :: iJulianDay, iDay
   integer               :: iStep = 1
 
+  ! A step that ends within this many seconds of an output/restart/log
+  ! counts as reaching it
+  real, parameter       :: TimeTolerance = 1.0e-3
+
   integer, parameter :: iYear_ = 1
   integer, parameter :: iMonth_ = 2
   integer, parameter :: iDay_ = 3

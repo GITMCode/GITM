@@ -15,28 +15,28 @@ module ModPlanet
   integer, parameter :: iN_4S_ = 4
   integer, parameter :: iNO_ = 5
   integer, parameter :: iHe_ = 6
-  integer, parameter :: nSpecies = 6
+  integer, parameter :: iCO2_ = 7
+  integer, parameter :: nSpecies = 7
 
-  integer, parameter :: iN_2D_ = 7
-  integer, parameter :: iN_2P_ = 8
-  integer, parameter :: iH_ = 9
+  integer, parameter :: iN_2D_ = 8
+  integer, parameter :: iN_2P_ = 9
+  integer, parameter :: iH_ = 10
 !  integer, parameter :: iAr_  = 10
-  integer, parameter :: iCO2_ = 10
   integer, parameter :: iO_1D_ = 11
   integer, parameter :: nSpeciesTotal = 11
 
   integer, parameter  :: iO_4SP_ = 1
-  integer, parameter  :: iNOP_ = 2
-  integer, parameter  :: iO2P_ = 3
-  integer, parameter  :: iN2P_ = 4
-  integer, parameter  :: iNP_ = 5
-  integer, parameter  :: iO_2DP_ = 6
-  integer, parameter  :: iO_2PP_ = 7
-  integer, parameter  :: iHP_ = 8
-  integer, parameter  :: iHeP_ = 9
+  integer, parameter  :: iHeP_ = 2
+  integer, parameter  :: iNOP_ = 3
+  integer, parameter  :: iO2P_ = 4
+  integer, parameter  :: iN2P_ = 5
+  integer, parameter  :: iNP_ = 6
+  integer, parameter  :: iO_2DP_ = 7
+  integer, parameter  :: iO_2PP_ = 8
+  integer, parameter  :: iHP_ = 9
   integer, parameter  :: ie_ = 10
   integer, parameter  :: nIons = ie_
-  integer, parameter  :: nIonsAdvect = 2
+  integer, parameter  :: nIonsAdvect = 4
   integer, parameter  :: nSpeciesAll = nSpeciesTotal + nIons - 1
 
   character(len=20) :: cSpecies(nSpeciesTotal)
@@ -53,20 +53,20 @@ module ModPlanet
   integer, parameter :: iE10400_ = 5
   integer, parameter :: iE6300_ = 6
   integer, parameter :: iE6364_ = 7
+  integer, parameter :: nEmissions = 7
+  character(len=20) :: cEmissions(nSpeciesTotal)
 
-  integer, parameter :: nEmissions = 10
-
-  integer, parameter :: i3371_ = 1
-  integer, parameter :: i4278_ = 2
-  integer, parameter :: i5200_ = 3
-  integer, parameter :: i5577_ = 4
-  integer, parameter :: i6300_ = 5
-  integer, parameter :: i7320_ = 6
-  integer, parameter :: i10400_ = 7
-  integer, parameter :: i3466_ = 8
-  integer, parameter :: i7774_ = 9
-  integer, parameter :: i8446_ = 10
-  integer, parameter :: i3726_ = 11
+  !integer, parameter :: i3371_ = 1
+  !integer, parameter :: i4278_ = 2
+  !integer, parameter :: i5200_ = 3
+  !integer, parameter :: i5577_ = 4
+  !integer, parameter :: i6300_ = 5
+  !integer, parameter :: i7320_ = 6
+  !integer, parameter :: i10400_ = 7
+  !integer, parameter :: i3466_ = 8
+  !integer, parameter :: i7774_ = 9
+  !integer, parameter :: i8446_ = 10
+  !integer, parameter :: i3726_ = 11
 
   real, parameter :: GC_Earth = 9.8                    ! m/s^2
   real, parameter :: RP_Earth = 24.0*3600.0            ! seconds
@@ -77,6 +77,14 @@ module ModPlanet
   real, parameter :: Rotation_Period = RP_Earth
   real, parameter :: RBody = R_Earth
   real, parameter :: DipoleStrength = DP_Earth
+
+  ! Approximate IGRF 2020 epoch values; used when UseApex=F.
+  ! Override at runtime with #DIPOLE in UAM.in.
+  real :: MagneticPoleTilt = 9.41*pi/180.0   ! rad, colatitude of dipole N pole
+  real :: MagneticPoleRotation = 287.30*pi/180.0  ! rad, E longitude of dipole N pole
+  real :: xDipoleCenter = -398.3e3   ! m
+  real :: yDipoleCenter = 371.8e3   ! m
+  real :: zDipoleCenter = 227.5e3   ! m
 
   real, parameter :: OMEGABody = 2.00*pi/Rotation_Period  ! rad/s
 
@@ -129,6 +137,20 @@ module ModPlanet
   real :: VertTau(nAlts)
 
   logical :: IsEarth = .true.
+
+  ! Earth-only inputs (read in set_inputs). The other planet modules carry
+  ! stubs of these so the shared code still compiles.
+  logical :: UseApex = .false.
+  logical :: UseIRI = .true.
+  logical :: UseMSIS = .true.
+  logical :: UseMsis21 = .false.
+  logical :: UseMSISDiurnal = .true.
+  logical :: UseMSISSemidiurnal = .true.
+  logical :: UseMSISTerdiurnal = .true.
+  real, dimension(25) :: sw_msis = 1.0
+  logical :: UseOBCExperiment = .true.
+  real :: MsisOblateFactor = -0.1
+  character(len=100) :: cFomichevFile = "UA/DataIn/Earth/Fomichev_Tables.txt"
   logical :: IsMars = .false.
   logical :: IsTitan = .false.
   logical :: IsVenus = .false.
@@ -233,31 +255,37 @@ module ModPlanet
   ! Updated the N2-O based upon Massman [1998] recommended values
   ! Assumed N-He and  NO-He were the same as N2-He (just a guess)
   real, parameter, dimension(nSpecies, nSpecies) :: &
-    Diff0 = 1.0e17*reshape((/ &
-                           !-------------------------------------------+
-                           !   0       02      N2    N      NO     He
-                           !-------------------------------------------+
-                           0.000, 0.969, 0.969, 0.969, 0.715, 3.440, & ! O
-                           0.969, 0.000, 0.715, 0.969, 0.715, 3.208, & ! O2
-                           0.969, 0.715, 0.000, 0.969, 0.527, 2.939, & ! N2
-                           0.969, 0.969, 0.969, 0.000, 0.969, 2.939, & ! N
-                           0.715, 0.715, 0.527, 0.969, 0.000, 2.939, & ! NO
-                           3.440, 3.208, 2.939, 2.939, 2.939, 0.000/), & !He
-                           (/nSpecies, nSpecies/))
+    Diff0 = &
+    1.0e17*reshape((/ &
+                   !-------------------------------------------+
+                   !   0     02     N2      N     NO     He   CO2
+                   !-------------------------------------------+
+                   0.000, 0.969, 0.969, 0.969, 0.715, 3.440, 0.222, & ! O
+                   0.969, 0.000, 0.715, 0.969, 0.715, 3.208, 0.577, & ! O2
+                   0.969, 0.715, 0.000, 0.969, 0.527, 2.939, 0.658, & ! N2
+                   0.969, 0.969, 0.969, 0.000, 0.969, 2.939, 0.222, & ! N
+                   0.715, 0.715, 0.527, 0.969, 0.000, 2.939, 0.610, & ! NO
+                   3.440, 3.208, 2.939, 2.939, 2.939, 0.000, 2.429, & ! He
+                   0.222, 0.577, 0.658, 0.222, 0.610, 2.429, 0.000/), & ! CO2
+                   (/nSpecies, nSpecies/))
+
+  ! Many of the above were taken from ModVenus!
 
   ! These are the exponents
   real, parameter, dimension(nSpecies, nSpecies) :: &
-    DiffExp = reshape((/ &
-                      !------------------------------------------+
-                      !   0      02   N2     N       NO      He
-                      !------------------------------------------+
-                      0.000, 0.774, 0.774, 0.774, 0.750, 0.749, &      ! O
-                      0.774, 0.000, 0.750, 0.774, 0.750, 0.710, &      ! O2
-                      0.774, 0.750, 0.000, 0.774, 0.810, 0.718, &      ! N2
-                      0.774, 0.774, 0.774, 0.000, 0.774, 0.718, &      ! N
-                      0.750, 0.750, 0.810, 0.774, 0.000, 0.718, &      ! NO
-                      0.749, 0.710, 0.718, 0.718, 0.718, 0.000/), &  ! He
-                      (/nSpecies, nSpecies/))
+    DiffExp = &
+    reshape((/ &
+            !------------------------------------------+
+            !   0     02     N2      N     NO     He    CO2
+            !------------------------------------------+
+            0.000, 0.774, 0.774, 0.774, 0.750, 0.749, 0.750, &   ! O
+            0.774, 0.000, 0.750, 0.774, 0.750, 0.710, 0.749, &   ! O2
+            0.774, 0.750, 0.000, 0.774, 0.810, 0.718, 0.752, &   ! N2
+            0.774, 0.774, 0.774, 0.000, 0.774, 0.718, 0.750, &   ! N
+            0.750, 0.750, 0.810, 0.774, 0.000, 0.718, 0.751, &   ! NO
+            0.749, 0.710, 0.718, 0.718, 0.718, 0.000, 0.720, &   ! He
+            0.750, 0.749, 0.752, 0.750, 0.751, 0.720, 0.000/), & ! CO2
+            (/nSpecies, nSpecies/))
 
 contains
 
@@ -281,27 +309,35 @@ contains
 
     cSpecies(iH_) = "H"
     cSpecies(iHe_) = "He"
-    cSpecies(iO_3P_) = "O(!U3!NP)"
-    cSpecies(iO2_) = "O!D2!N"
-    cSpecies(iN2_) = "N!D2!N"
-    cSpecies(iN_4S_) = "N(!U4!NS)"
-    cSpecies(iN_2D_) = "N(!U2!ND)"
-    cSpecies(iN_2P_) = "N(!U2!NP)"
+    cSpecies(iO_3P_) = "O(3P)"
+    cSpecies(iO2_) = "O2"
+    cSpecies(iN2_) = "N2"
+    cSpecies(iN_4S_) = "N(4S)"
+    cSpecies(iN_2D_) = "N(2D)"
+    cSpecies(iN_2P_) = "N(2P)"
     cSpecies(iNO_) = "NO"
-    cSpecies(iO_1D_) = "O(!U1!ND)"
-    cSpecies(iCO2_) = "CO!D2!N"
+    cSpecies(iO_1D_) = "O(1D)"
+    cSpecies(iCO2_) = "CO2"
 !    cSpecies(iAr_)   = "Ar"
 
-    cIons(iO_4SP_) = "O_4SP_!U+!N"
-    cIons(iO2P_) = "O!D2!U+!N"
-    cIons(iN2P_) = "N!D2!U+!N"
-    cIons(iNP_) = "N!U+!N"
-    cIons(iNOP_) = "NO!U+!N"
-    cIons(iO_2DP_) = "O(!U2!ND)!U+!N"
-    cIons(iO_2PP_) = "O(!U2!NP)!U+!N"
-    cIons(iHP_) = "H!U+!N"
-    cIons(iHeP_) = "He!U+!N"
+    cIons(iO_4SP_) = "O(4S)+"
+    cIons(iO2P_) = "O2+"
+    cIons(iN2P_) = "N2+"
+    cIons(iNP_) = "N+"
+    cIons(iNOP_) = "NO+"
+    cIons(iO_2DP_) = "O(2D)+"
+    cIons(iO_2PP_) = "O(2P)+"
+    cIons(iHP_) = "H+"
+    cIons(iHeP_) = "He+"
     cIons(ie_) = "e-"
+
+    cEmissions(iE2470_) = "2470A"
+    cEmissions(iE7320_) = "7320A"
+    cEmissions(iE3726_) = "3726A"
+    cEmissions(iE5200_) = "5200A"
+    cEmissions(iE10400_) = "10400A"
+    cEmissions(iE6300_) = "6300A"
+    cEmissions(iE6364_) = "6364A"
 
     Vibration(iO_3P_) = 5.0
     Vibration(iO2_) = 7.0
@@ -309,6 +345,7 @@ contains
     if (nSpecies > 3) Vibration(iN_4S_) = 5.0
     if (nSpecies > 4) Vibration(iNO_) = 7.0
     if (nSpecies > 5) Vibration(iHe_) = 5.0
+    if (nSpecies > 6) Vibration(iCO2_) = 8.66667
 
     MassI(iO_4SP_) = Mass(iO_3P_)
     MassI(iO_2DP_) = Mass(iO_3P_)

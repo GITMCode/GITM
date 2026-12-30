@@ -1,6 +1,41 @@
 ! Copyright 2021, the GITM Development Team (see srcDoc/dev_team.md for members)
 ! Full license can be found in LICENSE
 
+! ----------------------------------------------------------------
+! Register user-defined variable names and units for all USR output
+! types.  Called once from write_output before the first output
+! timestep.  Longitude/Latitude/Altitude are defined unconditionally
+! by each define_schema_*dusr and must not be listed here.
+! ----------------------------------------------------------------
+subroutine init_usr_output_registry()
+
+  use ModOutputProducers, only: register_usr_var
+
+  implicit none
+
+  ! ---- 3DUSR ----
+  call register_usr_var(3, 'Joule Heating', 'K/s')
+  call register_usr_var(3, 'JPara', 'A/m2')
+
+  ! ---- 2DUSR ----
+  call register_usr_var(2, 'Potential (kV)', 'kV')
+  call register_usr_var(2, 'Average Energy (keV)', 'keV')
+  call register_usr_var(2, 'Total Energy (ergs)', 'ergs/cm2/s')
+  call register_usr_var(2, 'Discrete Average Energy (keV)', 'keV')
+  call register_usr_var(2, 'Discrete Total Energy (ergs)', 'ergs/cm2/s')
+  call register_usr_var(2, 'Wave Average Energy (keV)', 'keV')
+  call register_usr_var(2, 'Wave Total Energy (ergs)', 'ergs/cm2/s')
+
+  ! ---- 1DUSR ----
+  call register_usr_var(1, 'Electron Density', '/m3')
+
+  ! ---- 0DUSR ----
+  call register_usr_var(0, 'Electron Density', '/m3')
+  call register_usr_var(0, 'Electron Temperature', 'K')
+  call register_usr_var(0, 'Ion Temperature', 'K')
+
+end subroutine init_usr_output_registry
+
 !------------------------------------------------------------------------------
 ! Get mean horizontal neutral wind and neutral temperature values at the
 ! lower boundary for Wave Perturbation (WP) model
@@ -412,355 +447,3 @@ subroutine user_bc_perturbation(LogRhoBc, LogNSBc, VelBc_GD, TempBc)
   enddo
 
 end subroutine user_bc_perturbation
-
-! ----------------------------------------------------------------
-! If you want to output some specific variables, then do that here.
-! In ModUserGITM, there are two variables defined, UserData2D and UserData3D.
-! To output variables:
-! 1. Figure out which variable you want to output.
-! 2. Go into the code where the variable is set and copy it into
-!    UserData3D or UserData2D.
-! 3. Do this for each variable you want to output.
-! 4. Edit output_header_user below, making a list of all the variables
-!    that you have added.  Make sure you leave longitude, latitude, and
-!    altitude in the list of variables.
-! 5. Count the number of variables that you output (including
-!    Lon, Lat, and Alt). Change nVarsUser3d or nVarsUser2d in the
-!    subroutines towards the top of this file.
-! 6. If you add more than 40 variables, you probably should check
-!    nUserOutputs in ModUserGITM.f90 and make sure that this number is
-!    larger than the number of variables that you added.
-! 7. Recompile and run. Debug. Repeat 7.
-! ----------------------------------------------------------------
-
-! ----------------------------------------------------------------
-!
-! ----------------------------------------------------------------
-
-subroutine set_nVarsUser3d
-
-  use ModUserGITM
-
-  ! Make sure to include Lat, Lon, and Alt
-
-  nVarsUser3d = 5
-
-  if (nVarsUser3d - 3 > nUserOutputs) &
-    call stop_gitm("Too many user outputs!! Increase nUserOutputs!!")
-
-end subroutine set_nVarsUser3d
-
-! ----------------------------------------------------------------
-!
-! ----------------------------------------------------------------
-
-subroutine set_nVarsUser2d
-
-  use ModUserGITM
-  use ModSources, only: ED_N_Energies
-
-  ! Make sure to include Lat, Lon, and Alt
-
-  nVarsUser2d = 10 + ED_N_Energies
-
-  if (nVarsUser2d - 3 > nUserOutputs) &
-    call stop_gitm("Too many user outputs!! Increase nUserOutputs!!")
-
-end subroutine set_nVarsUser2d
-
-! ----------------------------------------------------------------
-!
-! ----------------------------------------------------------------
-
-subroutine set_nVarsUser1d
-
-  use ModUserGITM
-
-  ! Make sure to include Lat, Lon, and Alt
-
-  nVarsUser1d = 4
-
-  if (nVarsUser1d - 3 > nUserOutputs) &
-    call stop_gitm("Too many user outputs!! Increase nUserOutputs!!")
-
-end subroutine set_nVarsUser1d
-
-! ----------------------------------------------------------------
-!
-! ----------------------------------------------------------------
-
-subroutine set_nVarsUser0d
-
-  use ModUserGITM
-
-  nVarsUser0d = 6
-
-  if (nVarsUser0d - 3 > nUserOutputs) &
-    call stop_gitm("Too many user outputs!! Increase nUserOutputs!!")
-
-end subroutine set_nVarsUser0d
-
-! ----------------------------------------------------------------
-!
-! ----------------------------------------------------------------
-
-subroutine output_header_user(cType, iOutputUnit_)
-
-  use ModUserGITM
-  use ModSources, only: ED_Energies, ED_N_Energies
-
-  implicit none
-
-  character(len=5), intent(in) :: cType
-  integer, intent(in)           :: iOutputUnit_
-  integer :: n
-
-  ! ------------------------------------------
-  ! 3D Output Header
-  ! ------------------------------------------
-
-  if (cType(1:2) == '3D') then
-
-    write(iOutputUnit_, *) "NUMERICAL VALUES"
-    write(iOutputUnit_, "(I7,6A)") nVarsUser3d, " nvars"
-    write(iOutputUnit_, "(I7,7A)") nAlts + 4, " nAltitudes"
-    write(iOutputUnit_, "(I7,7A)") nLats + 4, " nLatitudes"
-    write(iOutputUnit_, "(I7,7A)") nLons + 4, " nLongitudes"
-
-    write(iOutputUnit_, *) ""
-
-    write(iOutputUnit_, *) "VARIABLE LIST"
-    write(iOutputUnit_, "(I7,A1,a)") 1, " ", "Longitude"
-    write(iOutputUnit_, "(I7,A1,a)") 2, " ", "Latitude"
-    write(iOutputUnit_, "(I7,A1,a)") 3, " ", "Altitude"
-    write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Joule Heating"
-    write(iOutputUnit_, "(I7,A1,a)") 5, " ", "JPara"
-
-  endif
-
-  ! ------------------------------------------
-  ! 2D Output Header
-  ! ------------------------------------------
-
-  if (cType(1:2) == '2D') then
-
-    write(iOutputUnit_, *) "NUMERICAL VALUES"
-    write(iOutputUnit_, "(I7,6A)") nVarsUser2d, " nvars"
-    write(iOutputUnit_, "(I7,7A)") 1, " nAltitudes"
-    write(iOutputUnit_, "(I7,7A)") nLats, " nLatitudes"
-    write(iOutputUnit_, "(I7,7A)") nLons, " nLongitudes"
-
-    write(iOutputUnit_, *) ""
-    write(iOutputUnit_, *) "NO GHOSTCELLS"
-    write(iOutputUnit_, *) ""
-
-    write(iOutputUnit_, *) "VARIABLE LIST"
-    write(iOutputUnit_, "(I7,A1,a)") 1, " ", "Longitude"
-    write(iOutputUnit_, "(I7,A1,a)") 2, " ", "Latitude"
-    write(iOutputUnit_, "(I7,A1,a)") 3, " ", "Altitude"
-    write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Potential (kV)"
-    write(iOutputUnit_, "(I7,A1,a)") 5, " ", "Average Energy (keV)"
-    write(iOutputUnit_, "(I7,A1,a)") 6, " ", "Total Energy (ergs)"
-    write(iOutputUnit_, "(I7,A1,a)") 7, " ", "Discrete Average Energy (keV)"
-    write(iOutputUnit_, "(I7,A1,a)") 8, " ", "Discrete Total Energy (ergs)"
-    write(iOutputUnit_, "(I7,A1,a)") 9, " ", "Wave Average Energy (keV)"
-    write(iOutputUnit_, "(I7,A1,a)") 10, " ", "Wave Total Energy (ergs)"
-    do n = 1, ED_N_Energies
-      write(iOutputUnit_, "(I7,A6,1P,E9.3,A11)") 10 + n, " Flux@", ED_energies(n), "eV (/cm2/s)"
-    enddo
-  endif
-
-  ! ------------------------------------------
-  ! 1D Output Header
-  ! ------------------------------------------
-
-  if (cType(1:2) == '1D') then
-
-    write(iOutputUnit_, *) "NUMERICAL VALUES"
-    write(iOutputUnit_, "(I7,6A)") nVarsUser1d, " nvars"
-    write(iOutputUnit_, "(I7,7A)") nAlts + 4, " nAltitudes"
-    write(iOutputUnit_, "(I7,7A)") 1, " nLatitudes"
-    write(iOutputUnit_, "(I7,7A)") 1, " nLongitudes"
-
-    write(iOutputUnit_, *) "VARIABLE LIST"
-    write(iOutputUnit_, "(I7,A1,a)") 1, " ", "Longitude"
-    write(iOutputUnit_, "(I7,A1,a)") 2, " ", "Latitude"
-    write(iOutputUnit_, "(I7,A1,a)") 3, " ", "Altitude"
-    write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Electron Density"
-  endif
-
-  ! ------------------------------------------
-  ! 0D Output Header
-  ! ------------------------------------------
-
-  if (cType(1:2) == '0D') then
-
-    write(iOutputUnit_, *) "NUMERICAL VALUES"
-    write(iOutputUnit_, "(I7,6A)") nVarsUser0d, " nvars"
-    write(iOutputUnit_, "(I7,7A)") 1, " nAltitudes"
-    write(iOutputUnit_, "(I7,7A)") 1, " nLatitudes"
-    write(iOutputUnit_, "(I7,7A)") 1, " nLongitudes"
-
-    write(iOutputUnit_, *) "VARIABLE LIST"
-    write(iOutputUnit_, "(I7,A1,a)") 1, " ", "Longitude"
-    write(iOutputUnit_, "(I7,A1,a)") 2, " ", "Latitude"
-    write(iOutputUnit_, "(I7,A1,a)") 3, " ", "Altitude"
-    write(iOutputUnit_, "(I7,A1,a)") 4, " ", "Electron Density"
-    write(iOutputUnit_, "(I7,A1,a)") 5, " ", "Electron Temperature"
-    write(iOutputUnit_, "(I7,A1,a)") 6, " ", "Ion Temperature"
-  endif
-
-  write(iOutputUnit_, *) ""
-
-end subroutine output_header_user
-
-!----------------------------------------------------------------
-!
-!----------------------------------------------------------------
-
-subroutine output_3dUser(iBlock, iOutputUnit_)
-
-  use ModGITM
-  use ModUserGITM
-
-  implicit none
-
-  integer, intent(in) :: iBlock, iOutputUnit_
-  integer :: iAlt, iLat, iLon
-
-  do iAlt = -1, nAlts + 2
-    do iLat = -1, nLats + 2
-      do iLon = -1, nLons + 2
-        write(iOutputUnit_) &
-          Longitude(iLon, iBlock), &
-          Latitude(iLat, iBlock), &
-          Altitude_GB(iLon, iLat, iAlt, iBlock), &
-          UserData3D(iLon, iLat, iAlt, 1:nVarsUser3d - 3, iBlock)
-      enddo
-    enddo
-  enddo
-
-end subroutine output_3dUser
-
-!----------------------------------------------------------------
-!
-!----------------------------------------------------------------
-
-subroutine output_2dUser(iBlock, iOutputUnit_)
-
-  use ModGITM
-  use ModUserGITM
-
-  implicit none
-
-  integer, intent(in) :: iBlock, iOutputUnit_
-  integer :: iAlt, iLat, iLon
-
-  iAlt = 1
-  do iLat = 1, nLats
-    do iLon = 1, nLons
-      write(iOutputUnit_) &
-        Longitude(iLon, iBlock), &
-        Latitude(iLat, iBlock), &
-        Altitude_GB(iLon, iLat, iAlt, iBlock), &
-        UserData2D(iLon, iLat, iAlt, 1:nVarsUser2d - 3, iBlock)
-    enddo
-  enddo
-
-end subroutine output_2dUser
-
-!----------------------------------------------------------------
-!
-!----------------------------------------------------------------
-
-subroutine output_1dUser(iiLon, iiLat, iBlock, rLon, rLat, iOutputUnit_)
-
-  use ModGITM
-  use ModUserGITM
-  use ModPlanet, only: ie_
-
-  implicit none
-
-  integer, intent(in) :: iiLat, iiLon, iBlock, iOutputUnit_
-  real, intent(in)    :: rLon, rLat
-  integer :: iAlt
-
-  do iAlt = -1, nAlts + 2
-    write(iOutputUnit_) &
-      rLon*Longitude(iiLon, iBlock) + (1 - rLon)*Longitude(iiLon + 1, iBlock), &
-      rLat*Latitude(iiLat, iBlock) + (1 - rLat)*Latitude(iiLat + 1, iBlock), &
-      Altitude_GB(iiLon, iiLat, iAlt, iBlock), &
-      inter(IDensityS(0:nLons + 1, 0:nLats + 1, iAlt, ie_, iBlock), &
-            iiLon, iiLat, rLon, rLat)
-  enddo
-
-contains
-
-  real function inter(variable, iiLon, iiLat, rLon, rLat) &
-    result(PointValue)
-
-    implicit none
-
-    real :: variable(:, :), rLon, rLat
-    integer :: iiLon, iiLat
-
-    PointValue = &
-      (rLon)*(rLat)*Variable(iiLon, iiLat) + &
-      (1 - rLon)*(rLat)*Variable(iiLon + 1, iiLat) + &
-      (rLon)*(1 - rLat)*Variable(iiLon, iiLat + 1) + &
-      (1 - rLon)*(1 - rLat)*Variable(iiLon + 1, iiLat + 1)
-
-  end function inter
-
-end subroutine output_1dUser
-
-!----------------------------------------------------------------
-!
-!----------------------------------------------------------------
-
-subroutine output_0dUser(iiLon, iiLat, iiAlt, iBlock, rLon, rLat, rAlt, iOutputUnit_)
-
-  use ModGITM
-  use ModUserGITM
-  use ModPlanet, only: ie_
-
-  implicit none
-
-  integer, intent(in) :: iiLat, iiLon, iiAlt, iBlock, iOutputUnit_
-  real, intent(in)    :: rLon, rLat, rAlt
-
-  write(iOutputUnit_) &
-    rLon*Longitude(iiLon, iBlock) + (1 - rLon)*Longitude(iiLon + 1, iBlock), &
-    rLat*Latitude(iiLat, iBlock) + (1 - rLat)*Latitude(iiLat + 1, iBlock), &
-    rAlt*Altitude_GB(iiLon, iiLat, iiAlt, iBlock) + &
-    (1 - rAlt)*Altitude_GB(iiLon, iiLat, iiAlt + 1, iBlock), &
-    inter(IDensityS(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, ie_, iBlock), &
-          iiLon, iiLat, iiAlt, rLon, rLat, rAlt), &
-    inter(eTemperature(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, iBlock), &
-          iiLon, iiLat, iiAlt, rLon, rLat, rAlt), &
-    inter(ITemperature(0:nLons + 1, 0:nLats + 1, 0:nAlts + 1, iBlock), &
-          iiLon, iiLat, iiAlt, rLon, rLat, rAlt)
-
-contains
-
-  real function inter(variable, iiLon, iiLat, iiAlt, rLon, rLat, rAlt) &
-    result(PointValue)
-
-    implicit none
-
-    real :: variable(:, :, :), rLon, rLat, rAlt
-    integer :: iiLon, iiLat, iiAlt
-
-    PointValue = &
-      (rLon)*(rLat)*(rAlt)*Variable(iiLon, iiLat, iiAlt) + &
-      (1 - rLon)*(rLat)*(rAlt)*Variable(iiLon + 1, iiLat, iiAlt) + &
-      (rLon)*(1 - rLat)*(rAlt)*Variable(iiLon, iiLat + 1, iiAlt) + &
-      (1 - rLon)*(1 - rLat)*(rAlt)*Variable(iiLon + 1, iiLat + 1, iiAlt) + &
-      (rLon)*(rLat)*(1 - rAlt)*Variable(iiLon, iiLat, iiAlt + 1) + &
-      (1 - rLon)*(rLat)*(1 - rAlt)*Variable(iiLon + 1, iiLat, iiAlt + 1) + &
-      (rLon)*(1 - rLat)*(1 - rAlt)*Variable(iiLon, iiLat + 1, iiAlt + 1) + &
-      (1 - rLon)*(1 - rLat)*(1 - rAlt)*Variable(iiLon + 1, iiLat + 1, iiAlt + 1)
-
-  end function inter
-
-end subroutine output_0dUser

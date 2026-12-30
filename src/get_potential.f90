@@ -9,10 +9,13 @@ subroutine init_get_potential
   use ModIE
   use ModErrors
   use ModElectrodynamics, only: IEModel_
+  use ModIndices, only: nIndices_V, imf_by_
+  use ModSolarWindMean, only: IMFBufferTime
 
   implicit none
 
   integer :: iError = 0, iFile
+  character(len=200) :: cMessage
 
   call report("init_get_potential", 2)
 
@@ -45,6 +48,22 @@ subroutine init_get_potential
     do iFile = 1, nAMIESouth
       call IEModel_%filename_list_south(iFile, cAMIEListSouth(iFile))
     enddo
+  endif
+
+  ! Weimer05x is driven by trailing means of IMF (set_ie_indices)
+  if (IEModel_%iEfield_ == iWeimer05x_) then
+    if (IsFramework) &
+      call stop_gitm("The weimer05x potential model cannot be used in SWMF-coupled runs")
+    call IEModel_%weimer05x_settings(Weimer05xEdgeB, Weimer05xEdgeV, cWeimer05xAmpLaw)
+    ! The IMF file is read once from set_inputs(), keeping IMFBufferTime of
+    ! values before the start time. The first window must fit inside that
+    if (nIndices_V(imf_by_) > 1 .and. Weimer05xDelayPeriod + Weimer05xAvgWindow &
+        + max(0.0, -TimeDelayHighLat) > IMFBufferTime) then
+      write(cMessage, "(a,f8.0,a)") &
+        "Weimer05x: Delay + AvgWindow exceeds the IMF history kept (", &
+        IMFBufferTime, " s, IMFBufferTime in ModSolarWindMean)."
+      call stop_gitm(trim(cMessage))
+    endif
   endif
 
   ! If there were errors picking settings, stop before initializing
@@ -83,10 +102,13 @@ subroutine init_get_potential
 
       if (UseIonAurora .and. IsKappaAurora) &
         call raise_warning("Kappa aurora & ion precipitation cannot be used simultaneously, yet.")
+
+      if (IEModel_%iEfield_ == iWeimer05x_) &
+        call raise_warning("OVATION is driven by Weimer05x's unclipped trailing-mean solar wind")
     endif
   endif
 
-  if (IEModel_%iAurora_ /= iFRE_ .and. NormalizeAuroraToHP) &
+  if (IEModel_%iAurora_ /= iFRE_ .and. IEModel_%iAurora_ /= iFTA_ .and. NormalizeAuroraToHP) &
     call raise_warning("You probably should not be normalizing aurora with non-FRE models")
 
   if (cPlanet == "Earth") then
@@ -118,7 +140,7 @@ subroutine get_potential(iBlock)
   use ModInputs
   use ModUserGITM
   use ModErrors
-  use ModElectrodynamics, only: IEModel_
+  use ModElectrodynamics, only: IEModel_, DynamoSolveLatBound
   use ModIndicesInterfaces
   use ModMpi
 
@@ -212,29 +234,45 @@ subroutine get_potential(iBlock)
         ! Set latitude boundary between region of high lat convection
         ! and region of neutral wind dyanmo based on if SWMF potential
         ! is being used:
-        if (IsFramework) then
+        if (DynamoFracPotentialCutoff > 0.0) then
+          ! Dynamic boundary: track the dynamo solve boundary so the blend
+          ! region matches where the dynamo was actually solved. Otherwise
+          ! the gap between the solve boundary and DynamoHighLatBoundary
+          ! blends convection toward an unsolved dynamo (=0).
+          LatBoundNow = DynamoSolveLatBound
+        else if (IsFramework) then
           LatBoundNow = 45.
         else
           LatBoundNow = DynamoHighLatBoundary
         endif
 
-        do iDir = 1, nDir
-          do iLon = -1, nLons + 2
-            do iLat = -1, nLats + 2
-              if (abs(MLatitude(iLon, iLat, iAlt, iBlock)) < LatBoundNow) then
-                dis = (LatBoundNow - &
-                       abs(MLatitude(iLon, iLat, iAlt, iBlock)))/20.0
-                if (dis > 1.0) then
-                  TempPotential(iLon, iLat, iDir) = dynamo(iLon, iLat)
-                else
-                  TempPotential(iLon, iLat, iDir) = &
-                    (1.0 - dis)*TempPotential(iLon, iLat, iDir) + &
-                    dis*dynamo(iLon, iLat)
+        if (doDynamoLatBlend) then
+          ! Latitude blend: linearly ramp from convection to dynamo over a
+          ! 20 deg band equatorward of LatBoundNow.
+          do iDir = 1, nDir
+            do iLon = -1, nLons + 2
+              do iLat = -1, nLats + 2
+                if (abs(MLatitude(iLon, iLat, iAlt, iBlock)) < LatBoundNow) then
+                  dis = (LatBoundNow - &
+                         abs(MLatitude(iLon, iLat, iAlt, iBlock)))/20.0
+                  if (dis > 1.0) then
+                    TempPotential(iLon, iLat, iDir) = dynamo(iLon, iLat)
+                  else
+                    TempPotential(iLon, iLat, iDir) = &
+                      (1.0 - dis)*TempPotential(iLon, iLat, iDir) + &
+                      dis*dynamo(iLon, iLat)
+                  endif
                 endif
-              endif
+              enddo
             enddo
           enddo
-        enddo
+        else
+          ! No blend: simply add the dynamo potential to the high-latitude
+          ! convection potential.
+          do iDir = 1, nDir
+            TempPotential(:, :, iDir) = TempPotential(:, :, iDir) + dynamo(:, :)
+          enddo
+        endif
 
       endif
 
@@ -305,7 +343,9 @@ subroutine get_potential(iBlock)
 
     call report("Getting Aurora", 1)
 
-    iAlt = 2
+    ! The aurora is mapped from the magnetic grid at the IE reference
+    ! altitude, the same altitude used for the dynamo potential
+    iAlt = iAltIERef
 
     call iemodel_%grid( &
       MLT(-1:nLons + 2, -1:nLats + 2, iAlt), &
@@ -570,7 +610,7 @@ subroutine get_dynamo_potential(lons, lats, pot)
 
         enddo
 
-        ! Check for near pole
+        ! Check for near pole (only reachable if DynamoHighLatBoundary > 88)
         if (.not. IsFound) then
 
           if (LatIn > 88.0) then
@@ -580,11 +620,8 @@ subroutine get_dynamo_potential(lons, lats, pot)
 
           if (LatIn < -88.0) then
             IsFound = .true.
-            pot(iLon, iLat) = sum(DynamoPotentialMC(:, 0))/(nMagLons + 1)
+            pot(iLon, iLat) = sum(DynamoPotentialMC(:, 1))/(nMagLons + 1)
           endif
-
-          write(*, *) "Inside the low latitude, but can't find the point!"
-          write(*, *) LatIn, LonIn
 
         endif
 
@@ -592,7 +629,7 @@ subroutine get_dynamo_potential(lons, lats, pot)
 
       if (.not. IsFound) then
         if (abs(LatIn) < MagLatMC(nMagLons, nMagLats)) &
-          write(*, *) "=====> Could not find point : ", &
+          write(*, *) "=====> get_dynamo_potential: Could not find point : ", &
           LatIn, LonIn, DynamoHighLatBoundary, &
           MagLatMC(nMagLons, nMagLats)
         pot(iLon, iLat) = 0.0
@@ -610,11 +647,11 @@ subroutine set_ie_indices(IEModel_, TimeIn)
 
   use ModKind
   use ModIndicesInterfaces
-  use ModIE, only: ieModel
+  use ModIE, only: ieModel, iWeimer05x_
   ! use ModElectrodynamics, only: ieModel_
   use ModErrors
   use ModTime, only: EndTime !could pull current time too, but better to be explicit
-  use ModInputs, only: TimeDelayHighLat, DoSeparateHPI
+  use ModInputs, only: TimeDelayHighLat, DoSeparateHPI, UseVariableInputs
 
   implicit none
 
@@ -626,31 +663,54 @@ subroutine set_ie_indices(IEModel_, TimeIn)
 
   if (IEModel_%doReadMHD) then
 
-    call read_MHDIMF_Indices_new( &
-      iError, &
-      TimeIn + TimeDelayHighLat, &
-      EndTime + TimeDelayHighLat)
+    if (IEModel_%iEfield_ == iWeimer05x_) then
 
-    if (iError /= 0) call set_error("Issue reading IMF file in get_potential")
+      ! Weimer05x: trailing means, not clipped (the model caps them itself)
+      call set_weimer05x_indices(IEModel_, TimeIn, iError)
 
-    call get_IMF_Bz(TimeIn + TimeDelayHighLat, val, iError)
-    if (val < -40.0) val = -40.0
-    if (val > 40.0) val = 40.0
-    call IEModel_%imfBz(val)
+      ! Values change thru time, this is the default
+    else if (UseVariableInputs) then
 
-    call get_IMF_By(TimeIn, val, iError)
-    if (val < -40.0) val = -40.0
-    if (val > 40.0) val = 40.0
-    call IEModel_%imfBy(val)
+      call read_MHDIMF_Indices_new( &
+        iError, &
+        TimeIn + TimeDelayHighLat, &
+        EndTime + TimeDelayHighLat)
 
-    call get_SW_V(TimeIn, val, iError)
-    if (val < -1500.0) val = -1500.0
-    if (val > 1500.0) val = 1500.0
-    call IEModel_%swV(val)
+      if (iError /= 0) call set_error("Issue reading IMF file in get_potential")
 
-    call get_SW_N(TimeIn, val, iError)
-    if (val > 80) val = 50
-    call IEModel_%swN(val)
+      call get_IMF_Bz(TimeIn + TimeDelayHighLat, val, iError)
+      if (val < -40.0) val = -40.0
+      if (val > 40.0) val = 40.0
+      call IEModel_%imfBz(val)
+
+      call get_IMF_By(TimeIn, val, iError)
+      if (val < -40.0) val = -40.0
+      if (val > 40.0) val = 40.0
+      call IEModel_%imfBy(val)
+
+      call get_SW_V(TimeIn, val, iError)
+      if (val < -1500.0) val = -1500.0
+      if (val > 1500.0) val = 1500.0
+      call IEModel_%swV(val)
+
+      call get_SW_N(TimeIn, val, iError)
+      if (val > 80) val = 50
+      call IEModel_%swN(val)
+
+    else ! Indices are single-valued. These are user-provided in input file
+      call get_IMF_Bz(val, iError)
+      call IEModel_%imfBz(val)
+
+      call get_IMF_By(val, iError)
+      call IEModel_%imfBy(val)
+
+      call get_SW_V(val, iError)
+      call IEModel_%swV(val)
+
+      call get_SW_N(val, iError)
+      call IEModel_%swN(val)
+
+    endif
 
     if (iError /= 0 .or. .not. isOk) then
       call set_error("IMF values could not be set!")
@@ -713,3 +773,69 @@ subroutine set_ie_indices(IEModel_, TimeIn)
   endif
 
 end subroutine set_ie_indices
+
+! Weimer05x: give the potential model trailing means of By, Bz, V_sw, n and B_t^2
+! No clipping here: Weimer05x applies its own
+subroutine set_weimer05x_indices(IEModel_, TimeIn, iError)
+
+  use ModKind
+  use ModIndicesInterfaces
+  use ModIE, only: ieModel
+  use ModErrors
+  use ModTime, only: EndTime
+  use ModInputs, only: TimeDelayHighLat, Weimer05xAvgWindow, Weimer05xDelayPeriod, &
+                       iDebugLevel
+  use ModIndices, only: nIndices_V, imf_by_
+  use ModSolarWindMean
+
+  implicit none
+
+  type(ieModel), intent(inout) :: IEModel_
+  real, intent(in) :: TimeIn
+  integer, intent(out) :: iError
+
+  real(Real8_) :: TimeNow, Window
+  real :: by, bz, v, n, b2
+
+  iError = 0
+
+  if (nIndices_V(imf_by_) /= 1) then
+
+    TimeNow = TimeIn + TimeDelayHighLat - Weimer05xDelayPeriod
+    Window = Weimer05xAvgWindow
+
+    ! The same call as weimer05
+    call read_MHDIMF_Indices_new( &
+      iError, &
+      TimeIn + TimeDelayHighLat, &
+      EndTime + TimeDelayHighLat)
+    if (iError /= 0) call set_error("Issue reading IMF file in get_potential")
+
+    call sw_mean_get(TimeNow, Window, by, bz, v, n, b2, iError)
+    if (iError /= 0) then
+      call set_error("Weimer05x: no IMF rows to average!")
+      return
+    endif
+
+  else ! Single-valued (#SOLARWIND): the mean is the value; no Bx is stored.
+
+    ! The with-time getters return the single stored row.
+    call get_IMF_By(TimeIn, by, iError)
+    call get_IMF_Bz(TimeIn, bz, iError)
+    call get_SW_V(TimeIn, v, iError)
+    call get_SW_N(TimeIn, n, iError)
+    v = abs(v)
+    b2 = by**2 + bz**2
+
+  endif
+
+  if (iDebugLevel > 2) &
+    write(*, "(a,5es12.4)") "=> Weimer05x means (By Bz V n |B|^2): ", by, bz, v, n, b2
+
+  call IEModel_%imfBy(by)
+  call IEModel_%imfBz(bz)
+  call IEModel_%swV(v)
+  call IEModel_%swN(n)
+  call IEModel_%imfB2(b2)
+
+end subroutine set_weimer05x_indices
